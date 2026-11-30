@@ -1,0 +1,20 @@
+{
+  "name": "pstack",
+  "version": "0.9.161",
+  "description": "pstack for Devin: rigorous agent workflows with poteto-mode routing, playbooks, subagent panels, and principles. Devin port of michael-denyer/pstack-claude, itself a port of Lauren Tan's (poteto) Cursor pstack.",
+  "author": {
+    "name": "xjoker"
+  },
+  "homepage": "https://github.com/xjoker/pstack-devin",
+  "repository": "https://github.com/xjoker/pstack-devin",
+  "license": "MIT",
+  "keywords": [
+    "pstack",
+    "poteto-mode",
+    "devin",
+    "workflow",
+    "skills",
+    "subagents",
+    "principles"
+  ]
+}
