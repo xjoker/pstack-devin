@@ -28,6 +28,14 @@ i_claude() {
   else
     run claude plugin marketplace update "$MARKET" || return 1
     run claude plugin update "pstack@$MARKET" || return 1
+    # The plugin cache is keyed by version, so a fork commit that keeps
+    # upstream's version needs a reinstall to land.
+    [ -n "$dry" ] || {
+      head=$(git -C "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/$MARKET" rev-parse HEAD 2>/dev/null)
+      have=$(node -e 'const j = require(process.argv[1]); const e = (j.plugins || j)[process.argv[2]] || []; console.log((e.find(x => x.scope === "user") || e[0] || {}).gitCommitSha || "")' \
+        "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json" "pstack@$MARKET" 2>/dev/null)
+      [ "$head" = "$have" ] || { run claude plugin uninstall "pstack@$MARKET" && run claude plugin install "pstack@$MARKET"; } || return 1
+    }
   fi
   [ -n "$dry" ] || claude plugin list 2>&1 | grep -A1 "pstack@$MARKET" | sed -n 's/^ *Version: */  version /p'
 }
@@ -41,6 +49,14 @@ i_codex() {
     run codex plugin add "pstack@$MARKET" || return 1
   else
     run codex plugin marketplace upgrade "$MARKET" || return 1
+    # Codex runs a version-keyed copy of the plugin; refresh it when the
+    # marketplace moved without a version bump.
+    [ -n "$dry" ] || {
+      v=$(node -p 'require(process.argv[1]).version' "$root/plugins/pstack/.codex-plugin/plugin.json")
+      cache="${CODEX_HOME:-$HOME/.codex}/plugins/cache/$MARKET/pstack/$v"
+      diff -rq "$root/plugins/pstack" "$cache" >/dev/null 2>&1 ||
+        { run codex plugin remove "pstack@$MARKET" && run codex plugin add "pstack@$MARKET"; } || return 1
+    }
   fi
   [ -n "$dry" ] || codex plugin list 2>&1 | grep "pstack@$MARKET" | sed 's/^/  /'
 }
