@@ -73,6 +73,7 @@ The plugin's Devin `SessionStart` hook injects the Claude Code plugin's routing 
 | `create-verification-skill`, `create-formal-verification-skill`, `maintain-verification-skill`, `maintain-formal-verification-skill` | Project skills live in `.devin/skills/<name>/`. |
 | `reflect` | Never edit the installed plugin under `~/.local/share/devin/cli/plugins_cache/`; `devin plugins update` replaces it. Propose pstack edits against the pstack-devin repository when they are Devin-only, and upstream at pstack-claude otherwise. Personal skills live in `~/.config/devin/skills/<skill>/`. |
 | `recall`, `show-me-your-work`, `automate-me`, Session pickup, Eval | Use the transcript row in Tool actions. Report a transcript audit as unavailable instead of reading another runtime's history. |
+| `automate-me` | Leave `disable-model-invocation` out of the generated `-mode` skill's frontmatter. Devin drops a skill with that key from the model's skill list, and typing its slash command does not load it either, so the mode skill would never run. The narrow `description` that step names, the user's name and `/<handle>-mode`, is what keeps the skill off ordinary turns on Devin. A personal mode skill goes in `~/.config/devin/skills/<handle>-mode/`. |
 | `babysit`, Autonomous run, Autopilot | Use the wake-up row in Tool actions. The run lasts as long as the turn. |
 | Worktree cleanup (`worktree-audit.mjs`) | The audit reads Claude Code, Codex, and Pi transcripts and cannot see Devin chats. Treat its last-chat signal as missing for worktrees Devin used. |
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Re-proves DEVIN.md facts F1-F8 against the installed Devin with a throwaway
+# Re-proves DEVIN.md facts F1-F9 against the installed Devin with a throwaway
 # plugin, pstack-probe. Keeps its artifacts and prints their directory.
 set -u
 D=$(command -v devin || echo /Applications/Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin)
@@ -7,7 +7,7 @@ dv() { env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin USER="${USER:-}" T
 n=$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
 out=$(mktemp -d "${TMPDIR:-/tmp}/devin-probe.XXXXXX")
 p="$out/plugin"
-mkdir -p "$p/.claude-plugin" "$p/.devin-plugin" "$p/hooks" "$p/devin" "$p/agents" "$p/skills/probe-skill" "$out/work"
+mkdir -p "$p/.claude-plugin" "$p/.devin-plugin" "$p/hooks" "$p/devin" "$p/agents" "$p/skills/probe-skill" "$p/skills/probe-hidden" "$out/work"
 trap 'dv plugins remove pstack-probe >/dev/null 2>&1; rm -rf "$p"' EXIT
 
 json() { printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$1"; }
@@ -56,13 +56,22 @@ description: Returns a marker, for the pstack-devin probe.
 ---
 The probe token is PROBE_SKILL_$n.
 EOF
+cat >"$p/skills/probe-hidden/SKILL.md" <<EOF
+---
+name: probe-hidden
+description: Returns a marker, for the pstack-devin probe. Marked disable-model-invocation.
+disable-model-invocation: true
+---
+The probe token is PROBE_HIDDEN_$n.
+EOF
 
 dv plugins install --local -y "$p" >"$out/install.txt" 2>&1 || { cat "$out/install.txt"; exit 1; }
 dv plugins info pstack-probe >"$out/info.txt" 2>&1
-(cd "$out/work" && dv --respect-workspace-trust false --permission-mode auto --model swe -p 'Do exactly these three steps and print nothing else.
+(cd "$out/work" && dv --respect-workspace-trust false --permission-mode auto --model swe -p 'Do exactly these four steps and print nothing else.
 1. For every token in your context that starts with PROBE_, print a line "CONTEXT: <token>".
 2. Call the skill tool with skill="pstack-probe:probe-skill" and print "SKILL: <the PROBE_ token in its result>", or "SKILL: ERROR <message>".
-3. Start one foreground subagent with run_subagent, profile "pstack-probe:probe-agent", task "List every token in your context that starts with PROBE_, one per line." For each token it reports print "SUB: <token>"; if it fails print "SUB: ERROR <message>".' >"$out/reply.txt" 2>&1)
+3. Call the skill tool with skill="pstack-probe:probe-hidden" and print "HIDDEN: <the PROBE_ token in its result>", or "HIDDEN: ERROR <message>".
+4. Start one foreground subagent with run_subagent, profile "pstack-probe:probe-agent", task "List every token in your context that starts with PROBE_, one per line." For each token it reports print "SUB: <token>"; if it fails print "SUB: ERROR <message>".' >"$out/reply.txt" 2>&1)
 
 has() { grep -q "$1" "$2" 2>/dev/null; }
 fails=0
@@ -95,6 +104,9 @@ verdict F6 $? "$(grep -oE '(SKILL|SUB): [^ ]+' "$r" | grep -oE '(SKILL|SUB): ([A
 
 has "CONTEXT: PROBE_RULE_$n" "$r" && has "SUB: PROBE_RULE_$n" "$r"
 verdict F7 $? "rule in session: $(has "CONTEXT: PROBE_RULE_$n" "$r" && echo yes || echo no); in subagent: $(has "SUB: PROBE_RULE_$n" "$r" && echo yes || echo no)"
+
+! has "HIDDEN: PROBE_HIDDEN_$n" "$r" && has "SKILL: PROBE_SKILL_$n" "$r"
+verdict F9 $? "disable-model-invocation skill: $(grep -m1 '^HIDDEN:' "$r" | head -c 160); listed in plugins info: $(has 'probe-hidden' "$out/info.txt" && echo yes || echo no)"
 
 inherited=$("$D" auth status 2>&1 | head -n1)
 clean=$(dv auth status 2>&1 | head -n1)

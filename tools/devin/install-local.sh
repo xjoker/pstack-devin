@@ -31,9 +31,9 @@ i_claude() {
     # The plugin cache is keyed by version, so a fork commit that keeps
     # upstream's version needs a reinstall to land.
     [ -n "$dry" ] || {
-      head=$(git -C "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/$MARKET" rev-parse HEAD 2>/dev/null)
+      head=$(git -C "${CLAUDE_CODE_PLUGIN_CACHE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins}/marketplaces/$MARKET" rev-parse HEAD 2>/dev/null)
       have=$(node -e 'const j = require(process.argv[1]); const e = (j.plugins || j)[process.argv[2]] || []; console.log((e.find(x => x.scope === "user") || e[0] || {}).gitCommitSha || "")' \
-        "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json" "pstack@$MARKET" 2>/dev/null)
+        "${CLAUDE_CODE_PLUGIN_CACHE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins}/installed_plugins.json" "pstack@$MARKET" 2>/dev/null)
       [ "$head" = "$have" ] || { run claude plugin uninstall "pstack@$MARKET" && run claude plugin install "pstack@$MARKET"; } || return 1
     }
   fi
