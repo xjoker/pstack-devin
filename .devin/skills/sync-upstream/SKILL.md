@@ -1,15 +1,15 @@
 ---
 name: sync-upstream
-description: Merge upstream michael-denyer/pstack-claude into this Devin fork, re-check the Devin layer, push after approval, and update the installed Devin plugin. Use for /sync-upstream, "sync upstream", "follow upstream", or the weekly pstack-devin refresh.
+description: Merge upstream michael-denyer/pstack-claude into this Devin fork, re-check the Devin layer and upstream's own checks, push after approval, and update every local pstack install (Claude Code, Codex, OpenCode 2, Antigravity, Devin). Use for /sync-upstream, "sync upstream", "follow upstream", or the weekly pstack-devin refresh.
 ---
 
 # Sync upstream
 
-Goal: `main` equals upstream `main` plus the Devin layer that [DEVIN.md](../../../DEVIN.md) lists, and the installed Devin plugin runs it.
+Goal: `main` equals upstream `main` plus the Devin layer that [DEVIN.md](../../../DEVIN.md) lists, it passes upstream's generator check and tests, and every local install runs it.
 
 1. Run `tools/devin/sync-upstream.sh` from the repository root. It refuses to start when the installed Devin differs from the audited version in DEVIN.md; then run the `devin-compat-audit` skill first and come back. Otherwise it fetches `upstream`, merges `upstream/main` into `main` as one merge commit with the Devin manifest's version stamped to upstream's, runs `tools/devin/check.sh`, and prints the upstream paths changed since the last merge that need a Devin review. It stops at the first failure and never pushes.
 2. On a merge conflict, the script stops with the merge in progress.
-   - In `plugins/pstack/hooks/hooks.json`, keep this fork's version. Then read upstream's change to that file and to `hooks/session-start.sh`. If it changes the hook contract (what the hook prints, which sheet line it honors, which context file it injects), port that change into `hooks/devin-session-start.sh` and `hooks/devin-context.awk`.
+   - In `plugins/pstack/hooks/hooks.json`, take upstream's version and append the Devin entry again as the last `SessionStart` entry (`git show HEAD:plugins/pstack/hooks/hooks.json` has it). Then read upstream's change to that file and to `hooks/session-start.sh`. If it changes the hook contract (what the hook prints, which sheet line it honors, which context file it injects), port that change into `hooks/devin-session-start.sh` and `hooks/devin-context.awk`.
    - In any other file, take upstream's version. The Devin layer lives in files upstream does not have, so a conflict anywhere else means a Devin edit leaked into an upstream file. Move it into a Devin file.
    - Finish the merge with `git commit --no-edit`, then rerun the script; it continues from the merged state.
 3. Review each path the script lists, and fix `plugins/pstack/skills/poteto-mode/references/devin-tools.md` or the adapter in a commit after the merge:
@@ -19,8 +19,8 @@ Goal: `main` equals upstream `main` plus the Devin layer that [DEVIN.md](../../.
    - `skills/poteto-mode/references/*-tools.md`: a row another runtime's mapping gained can name a tool category devin-tools.md lacks.
    - Any new Claude tool name or `Agent` parameter in the skills. `check.sh` fails on known names missing from devin-tools.md; read the diff for names it does not know.
    - A new plugin-root `AGENTS.md`, `rules/`, or hooks file upstream adds: Devin loads it, so decide whether it conflicts with the Devin layer.
-4. Rerun `tools/devin/check.sh` until it passes.
+4. Rerun `tools/devin/check.sh` until it passes. Its `upstream-checks` step runs upstream's `bun tools/generate.mjs --check` and the tests covering files the layer touches; a failure there names a Devin-layer file that breaks another runtime, so fix the Devin file, never upstream's test. Before pushing, run the whole suite once with `bun test` (about five minutes).
 5. Show the user the upstream version change, the Devin-layer edits, and the check output. Push only after they approve: `git push origin main`.
-6. If `devin plugins info pstack` names this checkout as its source, the merge is already live; if it names GitHub, run `devin plugins update pstack` after the push. Then run `tools/devin/check.sh --e2e`. It asks a fresh Devin session whether the routing instruction and the pointer rule reached its context. A failure there with a passing static check means Devin's behavior moved: run the `devin-compat-audit` skill.
+6. After the push, run `tools/devin/install-local.sh`. It updates pstack from this fork in Claude Code, Codex, OpenCode 2, Antigravity, and Devin, switching any install still on upstream. Then run `tools/devin/check.sh --e2e`. It asks a fresh Devin session whether the routing instruction and the pointer rule reached its context. A failure there with a passing static check means Devin's behavior moved: run the `devin-compat-audit` skill.
 
 The scripts run the `devin` CLI with `env -i` and a minimal PATH, because inside a Devin agent shell the CLI reports "Not logged in" (DEVIN.md, F8). Do the same for any `devin` command you run by hand.

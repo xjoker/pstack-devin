@@ -14,14 +14,14 @@ pstack skills are written in Claude Code tool language (the `Skill` tool, the `A
 | Invoke a skill (the `Skill` tool, `/command`) | `skill` with `skill: "pstack:<name>"`. Always use the `pstack:` name: Devin also lists plugin skills by bare name, and a bare name can resolve to an unrelated skill of the same name. The result names the skill's absolute `Source` path. |
 | Read a principle leaf (the **principle-<title>** skill) | `skill` with `pstack:principle-<title>`, or `read` the leaf at `<poteto-mode-dir>/../principle-<title>/SKILL.md`. |
 | Dispatch a subagent (the `Agent` tool) | `run_subagent`; see [Subagent policy](#subagent-policy). |
-| Dispatch N parallel subagents in one turn | N `run_subagent` calls with `is_background: true` in one response |
+| Dispatch N parallel subagents in one turn | N background `run_subagent` calls (its boolean background parameter set to true) in one response |
 | Wait for a subagent result (`TaskOutput`) | A background subagent's result arrives as a completion notification. To wait for it, call `read_subagent` with `block: true`; its timeout is capped at 600 seconds, so a longer wait takes repeated calls. |
 | Continue or steer a subagent (`SendMessage`) | `run_subagent` with `resume` set to the agent ID and the new instructions in `task`. Only a completed, failed, or cancelled subagent resumes, and it resumes in the foreground. No tool messages a subagent that is still running. |
 | Stop a subagent (`TaskStop`) | Devin gives the agent no stop tool, and interrupting your turn parks subagents instead of stopping them. Ask the user to cancel it from the subagent panel. Until `read_subagent` reports it finished or cancelled, treat it as a live writer. |
 | Track tasks (the todolist; `TaskCreate` / `TaskUpdate`, or `TodoWrite`) | `todo_write`. Each call replaces the whole list; keep exactly one item `in_progress`. |
 | Ask the human a fixed-choice question (`AskUserQuestion`) | `ask_user_question`: 1 to 4 questions of 2 to 4 options each; Devin adds an "Other" free-text option. The user can skip a question; treat a skip as the decision left to you. Subagents never get this tool. |
 | Schedule a self-paced re-invocation (`ScheduleWakeup`, `CronCreate`, the `loop` skill) | Devin has no scheduler or wake-up tool. Wait inside the turn (`read_subagent` or `get_output` with a timeout, or a bounded `sleep` through `exec`), or end the turn and name the next check for the user to trigger. |
-| Read this workspace's session transcripts (Claude Code's `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<encoded-cwd>/`) | Devin does not write Claude Code transcripts. Never read `~/.claude/projects/` as this session's history. Work from the conversation in your context and from git state, and treat older Devin history as unavailable. |
+| Read this workspace's session transcripts (Claude Code's `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<encoded-cwd>/`) | Devin does not write Claude Code transcripts. Never read that directory as this session's history. Work from the conversation in your context and from git state, and treat older Devin history as unavailable. |
 | List MCP servers (`.mcp.json`, `claude mcp list`) | `mcp_list_servers`, then `mcp_list_tools` for a server before any `mcp_call_tool` on it |
 
 When the session has no `run_subagent` (subagents turned off in settings, or the admin's default subagent model set to None), the fan-out skills degrade to a labeled sequential pass, and a required independent review stays blocked, as poteto-mode's [Subagents](../SKILL.md#subagents) section says.
@@ -31,7 +31,7 @@ When the session has no `run_subagent` (subagents turned off in settings, or the
 poteto-mode's Subagents section sets Claude-specific defaults (`subagent_type: "pstack:poteto-agent"`, `run_in_background: true`, an explicit `model`). On Devin:
 
 - `subagent_type` maps to `profile`. The plugin registers four profiles: `pstack:poteto-agent`, `pstack:comment-sicko`, `pstack:thermo-nuclear-review-subagent`, and `pstack:thermo-nuclear-code-quality-review-subagent`. Claude's `general-purpose` maps to `subagent_general`, which has full tools and runs on the parent's model. Read-only exploration maps to `subagent_explore`, which cannot edit files or fetch arbitrary URLs.
-- `run_in_background: true` maps to `is_background: true`. The `Agent` call's `description` maps to `title` and its `prompt` to `task`.
+- `run_in_background: true` maps to setting `run_subagent`'s boolean background parameter to true. The `Agent` call's `description` maps to `title` and its `prompt` to `task`.
 - A background subagent can use only tools already approved in this session; Devin denies the rest without asking. When a run fails on a denied tool, resume it, which runs it in the foreground where the user can approve the tool.
 - Subagents cannot start subagents: `run_subagent` is unavailable inside the built-in and `pstack:*` profiles, so only the root chat fans out.
 - Every kickoff still opens with the worker.md line that poteto-mode requires, followed by the absolute paths of poteto-mode's `SKILL.md` and of this file. The `skill` tool's `Source` line gives the poteto-mode path. Devin starts subagents with the always-on rules, not with the session-start routing context.
@@ -47,11 +47,11 @@ poteto-mode's Subagents section sets Claude-specific defaults (`subagent_type: "
 
 Diverse-model panels (`arena`, `interrogate`) cannot choose models here. Split the seats between the `pstack:*` profiles and `subagent_general`, which can still resolve to the same model, and say in the verdict that models were not selectable per seat. Run arena's cross-family Phase C only when the judge's and the winner's models are known to differ; otherwise report the check as skipped. The `strongest judgment` exception is not selectable; report it as unavailable.
 
-Sheets written for other runtimes, such as `~/.cursor/rules/pstack-models.mdc` or `~/.claude/pstack-models.md`, can appear in a Devin session as imported rules. Their slugs belong to those runtimes and do not apply here.
+Sheets written for other runtimes, such as `~/.claude/pstack-models.md` or a Cursor rules file, can appear in a Devin session as imported rules. Their slugs belong to those runtimes and do not apply here.
 
 ## Session routing hook
 
-The plugin's `SessionStart` hook, `hooks/devin-session-start.sh`, injects the Claude Code plugin's routing instruction unchanged, as JSON `additionalContext`, when a session starts or resumes; `/clear` starts a new session, so it runs again. Devin documents context injection only for `SessionStart`, `UserPromptSubmit`, and `PostToolUse`, so nothing re-injects the instruction after compaction; if it is gone, invoke `pstack:poteto-mode` explicitly. The plugin's always-on rule, `AGENTS.md` at the plugin root, carries only the pointer to this file, which compaction keeps. The hook reads `session hook` from `${XDG_CONFIG_HOME:-~/.config}/devin/pstack-models.md`. A `session hook: off` line, or `PSTACK_SESSION_HOOK=off` in the environment Devin gives the hook, turns injection off; the pointer rule stays.
+The plugin's Devin `SessionStart` hook injects the Claude Code plugin's routing instruction unchanged, as JSON `additionalContext`, when a session starts or resumes; `/clear` starts a new session, so it runs again. Devin documents context injection only for `SessionStart`, `UserPromptSubmit`, and `PostToolUse`, so nothing re-injects the instruction after compaction; if it is gone, invoke `pstack:poteto-mode` explicitly. The plugin's always-on rule, `AGENTS.md` at the plugin root, carries only the pointer to this file, which compaction keeps. The hook reads `session hook` from `${XDG_CONFIG_HOME:-~/.config}/devin/pstack-models.md`. A `session hook: off` line, or `PSTACK_SESSION_HOOK=off` in the environment Devin gives the hook, turns injection off; the pointer rule stays.
 
 ## Driver and bundled skills pstack references
 

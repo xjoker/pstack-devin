@@ -62,4 +62,4 @@ echo
 echo "upstream v$(version "$prev") -> v$ver, $(git rev-list --count "$prev..$new") commits"
 git --no-pager diff --stat "$prev" "$new" -- "$P/hooks" "$P/hooks.json" "$P/agents" "$P/AGENTS.md" "$P/rules" \
   "$P/skills/poteto-mode/SKILL.md" "$P/skills/poteto-mode/references"
-echo "Review the paths above (sync-upstream skill, step 3). Nothing was pushed."
+echo "Review the paths above (sync-upstream skill, step 3). Nothing was pushed; after the push, run tools/devin/install-local.sh."

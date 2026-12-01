@@ -2,11 +2,21 @@
   "hooks": {
     "SessionStart": [
       {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\" claude",
+            "statusMessage": "Loading pstack routing"
+          }
+        ]
+      },
+      {
         "matcher": "",
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${DEVIN_PLUGIN_ROOT}/hooks/devin-session-start.sh\"",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/devin-session-start.sh\"",
             "timeout": 10
           }
         ]

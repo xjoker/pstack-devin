@@ -1,42 +1,45 @@
 # pstack for Devin
 
-This fork of [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) packages pstack as a Devin plugin. It tracks upstream `main` and adds a thin Devin layer. Everything else is upstream's, unchanged.
+This fork of [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) adds Devin to the runtimes pstack supports. It tracks upstream `main` and adds a thin Devin layer; everything else is upstream's, unchanged. Every runtime upstream supports installs this fork the way it installs upstream, because the fork passes upstream's own generator check and tests (`check.sh`, `upstream-checks`).
 
 ## Install and update
 
-On the machine that maintains this fork, install from the checkout. Devin links the installed plugin to it, so whatever `main` holds is live in the next session:
+On the machine that maintains this fork, run this after each push of `main`:
 
 ```shell
-devin plugins install --local ~/Developer/Repos/pstack-devin/plugins/pstack
+tools/devin/install-local.sh
 ```
 
-Anywhere else, install from GitHub, and update after each push:
+It installs pstack from this fork into Claude Code, Codex, OpenCode 2, Antigravity, and Devin, or updates it there, and switches an install that still comes from upstream over to the fork. Pass harness ids (`claude codex opencode agy devin`) to limit it, and `-n` to print the steps without running them. Per runtime it does what upstream's README does, with `xjoker/pstack-devin` in place of `michael-denyer/pstack-claude`:
 
-```shell
-devin plugins install --local xjoker/pstack-devin#plugins/pstack
-devin plugins update pstack
-```
+| Runtime | Install | Update |
+|---------|---------|--------|
+| Claude Code | `claude plugin marketplace add xjoker/pstack-devin`, then `claude plugin install pstack@pstack-claude` | `claude plugin marketplace update pstack-claude`, then `claude plugin update pstack@pstack-claude` |
+| Codex | `codex plugin marketplace add xjoker/pstack-devin`, then `codex plugin add pstack@pstack-claude` | `codex plugin marketplace upgrade pstack-claude` |
+| OpenCode 2 | `opencode plugin add 'github:xjoker/pstack-devin#main'` | `opencode plugin update` that spec; on OpenCode 2.2.5, which reports it as not configured, the script drops its package cache and reloads |
+| Antigravity | upstream's installer from this checkout: `node installer/bin/open-pstack.mjs --only agy`, which stages the plugin without `agents/` | the same |
+| Devin | `devin plugins install --local ~/Developer/Repos/pstack-devin/plugins/pstack`, which links the checkout, so `main` is live in the next session | nothing; from GitHub instead: `devin plugins install --local xjoker/pstack-devin#plugins/pstack`, then `devin plugins update pstack` |
 
-Skills load as `pstack:<name>` (for example `/pstack:poteto-mode`), and subagent profiles as `pstack:poteto-agent`, `pstack:comment-sicko`, and the two `pstack:thermo-nuclear-*` reviewers. Remove any skills-only pstack install from `~/.agents/skills/` first, or Devin lists every skill twice.
+The marketplace keeps upstream's name, `pstack-claude`, so a machine has either upstream's or this fork's, never both. Other runtimes in upstream's README install the same way with the repository name swapped.
 
-To turn off automatic routing, write `session hook: off` in `~/.config/devin/pstack-models.md`, or set `PSTACK_SESSION_HOOK=off`.
+On Devin, skills load as `pstack:<name>` (for example `/pstack:poteto-mode`), and subagent profiles as `pstack:poteto-agent`, `pstack:comment-sicko`, and the two `pstack:thermo-nuclear-*` reviewers. Remove any skills-only pstack install from `~/.agents/skills/` first, or Devin lists every skill twice. To turn off automatic routing on Devin, write `session hook: off` in `~/.config/devin/pstack-models.md`, or set `PSTACK_SESSION_HOOK=off`.
 
 ## The Devin layer
 
-Upstream's Claude Code hook never takes effect on Devin (facts F1 and F2 below), and Devin reads hooks only from `hooks/hooks.json` (F3). That one upstream file is replaced. Everything else in the layer is a file upstream does not have:
+Upstream's Claude Code hook never takes effect on Devin (facts F1 and F2 below), and Devin reads hooks only from `hooks/hooks.json` (F3), which Claude Code and MiniMax Code read too. That file keeps upstream's entry unchanged and gains one Devin entry after it. Everything else in the layer is a file upstream does not have:
 
 | File | Purpose |
 |------|---------|
-| `plugins/pstack/hooks/hooks.json` | Replaced. Runs the Devin adapter on every session start and resume. |
-| `plugins/pstack/hooks/devin-session-start.sh`, `devin-context.awk` | Adapter: prints upstream's `session-start-context.md` unchanged, as JSON `additionalContext`, unless the sheet or environment turns routing off. |
-| `plugins/pstack/AGENTS.md` | Always-on rule pointing at `devin-tools.md`. Survives compaction and reaches subagents (F7). |
+| `plugins/pstack/hooks/hooks.json` | Upstream's file plus a last `SessionStart` entry with matcher `""` that runs the Devin adapter. Devin never fires upstream's entry (F1); Claude Code fires both, and the adapter prints nothing there. |
+| `plugins/pstack/hooks/devin-session-start.sh`, `devin-context.awk` | Adapter: prints nothing unless `DEVIN_PLUGIN_ROOT` is set, which only Devin sets (F4). On Devin it prints upstream's `session-start-context.md` unchanged, as JSON `additionalContext`, unless the sheet or environment turns routing off. |
+| `plugins/pstack/AGENTS.md` | Always-on rule pointing at `devin-tools.md`. Survives compaction and reaches subagents (F7). It opens by scoping itself to Devin, since other runtimes may read a plugin-root `AGENTS.md`. |
 | `plugins/pstack/.devin-plugin/plugin.json` | Devin manifest, which wins over `.claude-plugin/plugin.json` (F5). Its version follows upstream. |
-| `plugins/pstack/skills/poteto-mode/references/devin-tools.md` | Maps pstack's Claude Code tools, dispatch parameters, and models to Devin's. |
-| `tools/devin/` | `sync-upstream.sh`, `check.sh`, and `probe-devin.sh`. |
+| `plugins/pstack/skills/poteto-mode/references/devin-tools.md` | Maps pstack's Claude Code tools, dispatch parameters, and models to Devin's. Upstream's checks scan it like any skill file: it names no path outside the skills tree and no denylisted token from `tools/substitutions.json`. |
+| `tools/devin/` | `sync-upstream.sh`, `check.sh`, `probe-devin.sh`, and `install-local.sh`. |
 | `.devin/skills/` | `sync-upstream` and `devin-compat-audit`, the two procedures below, as skills in this repository. |
 | `DEVIN.md` | This file. |
 
-Keep Devin changes in new files, so upstream merges stay conflict-free. `hooks/hooks.json` is the only exception.
+Keep Devin changes in new files, so upstream merges stay conflict-free. `hooks/hooks.json` is the only exception: on a conflict there, take upstream's version and append the Devin entry again. `check.sh` fails when that file, without the Devin entry, differs from upstream's.
 
 Devin also reads the plugin-root `hooks.json`, which is Antigravity's, and logs `Unrecognized hook content` for it at session start. The warning is harmless.
 
@@ -44,7 +47,7 @@ Devin also reads the plugin-root `hooks.json`, which is Antigravity's, and logs 
 
 | When | Run | Result |
 |------|-----|--------|
-| Weekly, or for a specific upstream release | `/sync-upstream` in a Devin session in this repository | `main` = upstream `main` + the Devin layer, pushed after your approval, and the installed plugin updated |
+| Weekly, or for a specific upstream release | `/sync-upstream` in a Devin session in this repository; in another agent, ask it to follow `.devin/skills/sync-upstream/SKILL.md` | `main` = upstream `main` + the Devin layer, passing upstream's checks, pushed after your approval, and every local install updated |
 | `devin --version` differs from the audited version below, or `check.sh --e2e` fails | `/devin-compat-audit` | The facts ledger, `devin-tools.md`, and the adapter match the installed Devin |
 
 `sync-upstream.sh` refuses to merge while the installed Devin differs from the audited version, so an audit always comes first.

@@ -2,8 +2,11 @@
 # Devin SessionStart hook. Devin adds only JSON additionalContext to the
 # session, so this prints session-start-context.md unchanged inside that JSON,
 # or {} when the sheet or the environment turns routing off.
+# Claude Code and MiniMax Code run this entry of hooks/hooks.json too; only
+# Devin sets DEVIN_PLUGIN_ROOT, so elsewhere it prints nothing.
 set -eu
-root="${DEVIN_PLUGIN_ROOT:-${PLUGIN_ROOT:-$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)}}"
+root="${DEVIN_PLUGIN_ROOT:-}"
+[ -n "$root" ] || exit 0
 sheet="${XDG_CONFIG_HOME:-$HOME/.config}/devin/pstack-models.md"
 
 # A sheet that cannot be decoded counts as missing, so injection stays on.

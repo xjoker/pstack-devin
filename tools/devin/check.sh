@@ -32,15 +32,21 @@ if (d.version !== c.version) die(`.devin-plugin version ${d.version} differs fro
 ' "$P/.devin-plugin/plugin.json" "$P/.claude-plugin/plugin.json"
 }
 
+# hooks/hooks.json is upstream's file plus one Devin entry. Upstream's entry
+# stays unchanged for Claude Code and MiniMax Code; Devin never fires it (F1).
 c_hooks() {
+  git show "$(git merge-base HEAD upstream/main):$P/hooks/hooks.json" >"$tmp/upstream-hooks.json" 2>/dev/null ||
+    { echo "cannot read upstream's hooks/hooks.json; fetch upstream"; return 1; }
   node -e '
-const h = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).hooks || {};
-const want = "sh \"${DEVIN_PLUGIN_ROOT}/hooks/devin-session-start.sh\"";
-const s = h.SessionStart || [];
-const ok = Object.keys(h).join() === "SessionStart" && s.length === 1 && s[0].matcher === "" &&
-  s[0].hooks.length === 1 && s[0].hooks[0].type === "command" && s[0].hooks[0].command === want;
-if (!ok) { console.log(`want only one SessionStart entry, matcher "", running ${want} (DEVIN.md F1, F2)`); process.exit(1); }
-' "$P/hooks/hooks.json"
+const fs = require("fs"), [mine, up] = process.argv.slice(1).map(f => JSON.parse(fs.readFileSync(f, "utf8")));
+const want = "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/devin-session-start.sh\"";
+const isDevin = g => g.matcher === "" && g.hooks.length === 1 && g.hooks[0].type === "command" && g.hooks[0].command === want;
+const s = (mine.hooks || {}).SessionStart || [];
+const devin = s.filter(isDevin);
+const rest = { ...mine, hooks: { ...mine.hooks, SessionStart: s.filter(g => !isDevin(g)) } };
+if (devin.length !== 1 || !isDevin(s[s.length - 1])) { console.log(`want one last SessionStart entry, matcher "", running ${want} (DEVIN.md F1, F2, F4)`); process.exit(1); }
+if (JSON.stringify(rest) !== JSON.stringify(up)) { console.log("hooks.json without the Devin entry differs from upstream'"'"'s; take upstream'"'"'s and re-append the Devin entry"); process.exit(1); }
+' "$P/hooks/hooks.json" "$tmp/upstream-hooks.json"
 }
 
 c_inputs() {
@@ -62,12 +68,24 @@ if (o.additionalContext !== fs.readFileSync(ctx, "utf8").replace(/\n$/, "")) { c
 }
 
 c_roots() {
-  hook "$R" | cmp -s - "$tmp/full.json" || { echo "without DEVIN_PLUGIN_ROOT the output differs"; return 1; }
+  out=$(hook "$R" CLAUDE_PLUGIN_ROOT="$R") || { echo "outside Devin the hook exited non-zero"; return 1; }
+  [ -z "$out" ] || { echo "outside Devin (no DEVIN_PLUGIN_ROOT) the hook printed output; Claude Code would get it twice"; return 1; }
   s="$tmp/a b/pstack"
   mkdir -p "$s/skills/setup-pstack"
   cp -R "$P/hooks" "$s/"
   cp -R "$P/skills/setup-pstack/scripts" "$s/skills/setup-pstack/"
   hook "$s" DEVIN_PLUGIN_ROOT="$s" | cmp -s - "$tmp/full.json" || { echo "a plugin root with a space changes the output"; return 1; }
+}
+
+# The fork must pass upstream's own generator check and the tests that cover
+# files the Devin layer touches, so every other runtime still installs it.
+c_upstream() {
+  command -v bun >/dev/null || { echo "bun is required (CONTRIBUTING.md)"; return 1; }
+  [ -d node_modules ] || bun install --frozen-lockfile >/dev/null 2>&1 || { echo "bun install failed"; return 1; }
+  [ -d plugins/node_modules ] || bun install --frozen-lockfile --cwd plugins >/dev/null 2>&1 || { echo "bun install in plugins failed"; return 1; }
+  bun tools/generate.mjs --check >"$tmp/gen.txt" 2>&1 || { grep FAIL -A3 "$tmp/gen.txt" | head -20; return 1; }
+  bun test tests/session-hook.test.mjs tests/generate.test.mjs tests/generate-checkout.test.mjs tests/claude-config-dir.test.mjs \
+    tests/agent-skills.test.mjs tests/sync.test.mjs >"$tmp/test.txt" 2>&1 || { grep -E '^\(fail\)' "$tmp/test.txt" | head -20; return 1; }
 }
 
 c_toggles() {
@@ -157,6 +175,7 @@ check pointer-rule c_pointer
 check devin-tools-links c_links
 check tool-inventory c_inventory
 check containment c_containment
+check upstream-checks c_upstream
 
 if [ "${1:-}" = --e2e ]; then
   D=$(command -v devin || echo /Applications/Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin)
