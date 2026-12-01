@@ -149,6 +149,22 @@ if (missing.length) { console.log(`devin-tools.md does not map ${missing.join(",
 ' "$P"
 }
 
+# The Antigravity layer still finds its anchors in upstream's text, and a
+# second run changes nothing (DEVIN.md, Antigravity layer).
+c_agy_overlay() {
+  a="$tmp/agy"
+  for f in skills/swarm/SKILL.md skills/poteto-mode/references/agy-tools.md; do
+    mkdir -p "$a/$(dirname "$f")" && cp "$P/$f" "$a/$f" || return 1
+  done
+  node tools/devin/agy-overlay.mjs "$a" || return 1
+  cp -R "$a" "$tmp/agy-once"
+  node tools/devin/agy-overlay.mjs "$a" || return 1
+  diff -r "$tmp/agy-once" "$a" >/dev/null || { echo "a second agy-overlay run changed the staged copy"; return 1; }
+  grep -qx 'name: pstack-swarm' "$a/skills/swarm/SKILL.md" || { echo "swarm skill not renamed to pstack-swarm"; return 1; }
+  [ "$(grep -c '^## Fork additions' "$a/skills/poteto-mode/references/agy-tools.md")" = 1 ] ||
+    { echo "agy-tools.md does not carry the fork additions exactly once"; return 1; }
+}
+
 # Devin edits live in files upstream does not have (DEVIN.md, The Devin layer).
 c_containment() {
   git rev-parse -q --verify upstream/main >/dev/null ||
@@ -174,6 +190,7 @@ check hook-toggles c_toggles
 check pointer-rule c_pointer
 check devin-tools-links c_links
 check tool-inventory c_inventory
+check agy-overlay c_agy_overlay
 check containment c_containment
 check upstream-checks c_upstream
 

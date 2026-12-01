@@ -17,7 +17,7 @@ It installs pstack from this fork into Claude Code, Codex, OpenCode 2, Antigravi
 | Claude Code | `claude plugin marketplace add xjoker/pstack-devin`, then `claude plugin install pstack@pstack-claude` | `claude plugin marketplace update pstack-claude`, then `claude plugin update pstack@pstack-claude` |
 | Codex | `codex plugin marketplace add xjoker/pstack-devin`, then `codex plugin add pstack@pstack-claude` | `codex plugin marketplace upgrade pstack-claude` |
 | OpenCode 2 | `opencode plugin add 'github:xjoker/pstack-devin#main'` | `opencode plugin update` that spec; on OpenCode 2.2.5, which reports it as not configured, the script drops its package cache and reloads |
-| Antigravity | upstream's installer from this checkout: `node installer/bin/open-pstack.mjs --only agy`, which stages the plugin without `agents/` | the same |
+| Antigravity | upstream's installer from this checkout: `node installer/bin/open-pstack.mjs --only agy`, which stages the plugin without `agents/`; then the [Antigravity layer](#the-antigravity-layer) is applied to the staged copy and `agy plugin install` installs it again | the same |
 | Devin | `devin plugins install --local ~/Developer/Repos/pstack-devin/plugins/pstack`, which links the checkout, so `main` is live in the next session | nothing; from GitHub instead: `devin plugins install --local xjoker/pstack-devin#plugins/pstack`, then `devin plugins update pstack` |
 
 The marketplace keeps upstream's name, `pstack-claude`, so a machine has either upstream's or this fork's, never both. Other runtimes in upstream's README install the same way with the repository name swapped.
@@ -35,13 +35,29 @@ Upstream's Claude Code hook never takes effect on Devin (facts F1 and F2 below),
 | `plugins/pstack/AGENTS.md` | Always-on rule pointing at `devin-tools.md`. Survives compaction and reaches subagents (F7). It opens by scoping itself to Devin, since other runtimes may read a plugin-root `AGENTS.md`. |
 | `plugins/pstack/.devin-plugin/plugin.json` | Devin manifest, which wins over `.claude-plugin/plugin.json` (F5). Its version follows upstream. |
 | `plugins/pstack/skills/poteto-mode/references/devin-tools.md` | Maps pstack's Claude Code tools, dispatch parameters, and models to Devin's. Upstream's checks scan it like any skill file: it names no path outside the skills tree and no denylisted token from `tools/substitutions.json`. |
-| `tools/devin/` | `sync-upstream.sh`, `check.sh`, `probe-devin.sh`, and `install-local.sh`. |
+| `tools/devin/` | `sync-upstream.sh`, `check.sh`, `probe-devin.sh`, and `install-local.sh`, plus `agy-overlay.mjs` and `agy-overlay.md` for the [Antigravity layer](#the-antigravity-layer). |
 | `.devin/skills/` | `sync-upstream` and `devin-compat-audit`, the two procedures below, as skills in this repository. |
 | `DEVIN.md` | This file. |
 
 Keep Devin changes in new files, so upstream merges stay conflict-free. `hooks/hooks.json` is the only exception: on a conflict there, take upstream's version and append the Devin entry again. `check.sh` fails when that file, without the Devin entry, differs from upstream's.
 
 Devin also reads the plugin-root `hooks.json`, which is Antigravity's, and logs `Unrecognized hook content` for it at session start. The warning is harmless.
+
+## The Antigravity layer
+
+The fork changes Antigravity's copy of pstack at install time only, so no upstream file in this repository changes. `install-local.sh` runs `tools/devin/agy-overlay.mjs` on the copy upstream's installer staged (`${XDG_DATA_HOME:-~/.local/share}/open-pstack/pstack-agy`) and installs that copy again. The script does two things:
+
+- It sets `name: pstack-swarm` in `skills/swarm/SKILL.md` and points its description at `/pstack-swarm`. The folder keeps its name, so every relative link still resolves (A1, A2).
+- It appends `tools/devin/agy-overlay.md` to `skills/poteto-mode/references/agy-tools.md`, which every pstack skill tells Antigravity to read. The overlay maps pstack's swarm to `pstack-swarm`, dispatches fan-out through the native swarm with the sheet's model IDs when the `swarm` tool is present (A3), and dispatches headless `agy --model <id>` workers otherwise (A4).
+
+`check.sh` (`agy-overlay`) runs the script on a copy of upstream's two files and fails when an anchor moved or a second run changes the result, so `sync-upstream` catches upstream drift before an install does.
+
+| ID | Antigravity behavior (`agy`, checked 2026-12-01) | What the layer does about it |
+|----|------------------------------------------------|------------------------------|
+| A1 | A plugin skill is named by its frontmatter `name`, not its folder: a probe plugin's `skills/dirname/` with `name: probe-alias` installed as `probe-alias`, `/zzprobe:probe-alias` expanded, and `/zzprobe:dirname` did not. | The rename edits frontmatter only. |
+| A2 | Antigravity's built-in `swarm` (`builtin/skills/native_swarm`) and pstack's `swarm` both appear as `swarm` in the app's slash menu. A typed `/swarm` loads the built-in one; `agy -p` expands plugin skills only as `/<plugin>:<name>`. The built-in sets `disable-model-invocation`, so the model's catalog lists only pstack's. | pstack's becomes `pstack-swarm`; a typed `/swarm` stays native. |
+| A3 | Inside `/swarm`, `swarm{action:"models"}` lists concrete IDs (Claude, Gemini 4 Carbon, Hydrogen, Neon) and `swarm{action:"add", model}` pins one, also from `agy -p`. The built-in skill pins a model only when the user asked for it. `invoke_subagent` takes only `inherit`, `flash_lite`, `flash`, `pro`. | The overlay treats the user's sheet as that request. |
+| A4 | `agy --model <id> --output-format json -p=<prompt>` runs a full agent on that model; `--model` must come before `-p`. A print-mode run wrote a file and ran a command under the user's permission settings. | The overlay's headless channel. |
 
 ## SOP
 

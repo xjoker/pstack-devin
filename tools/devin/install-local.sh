@@ -101,15 +101,19 @@ fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace(JSON.stringify(from), JSO
   echo "  version $(node -p 'require(process.argv[1] + "/package.json").version' "$pkg"), $count pstack skills loaded"
 }
 
-# Upstream's installer recipe: Antigravity bills plugin agents at 4x, so its
-# copy is staged without agents/.
+# Upstream's installer recipe stages a copy without agents/ and installs it.
+# The fork then applies its Antigravity layer to that staged copy and installs
+# it again (DEVIN.md, Antigravity layer).
 i_agy() {
+  staged="${XDG_DATA_HOME:-$HOME/.local/share}/open-pstack/pstack-agy"
   if [ -n "$dry" ]; then
     node installer/bin/open-pstack.mjs --only agy --dry-run </dev/null | sed -n '/^agy/,$p' | sed 's/^/  /'
   else
     node installer/bin/open-pstack.mjs --only agy --yes </dev/null >/dev/null || return 1
-    agy plugin list 2>&1 | grep -A2 '^- pstack' | sed 's/^/  /'
   fi
+  run node tools/devin/agy-overlay.mjs "$staged" || return 1
+  run agy plugin install "$staged" || return 1
+  [ -n "$dry" ] || agy plugin list 2>&1 | grep -A2 '^- pstack' | sed 's/^/  /'
 }
 
 i_devin() {
