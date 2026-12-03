@@ -72,7 +72,7 @@ Run the `devin` CLI from scripts with a clean environment (F8). The first CLI co
 
 ## Devin facts this layer depends on
 
-Audited Devin CLI: 3000.14.30833 (2026-11-30)
+Audited Devin CLI: 3000.15.14 (2026-12-04)
 
 `tools/devin/probe-devin.sh` rechecks every fact with an ID starting with F, against a throwaway plugin, and exits non-zero when one no longer holds. Facts starting with D come from Devin's documentation (`devin-cli` skill, or the docs folder inside the Devin app) and are re-read during an audit.
 
