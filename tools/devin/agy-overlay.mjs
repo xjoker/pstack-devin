@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Applies the fork's Antigravity layer to a staged copy of the plugin:
 // renames pstack's swarm skill to pstack-swarm, since Antigravity names skills
-// by frontmatter and ships its own `swarm` (DEVIN.md A1), and appends
-// agy-overlay.md to that copy's agy-tools.md. Reruns converge. Exits non-zero
-// when upstream's text no longer has an anchor this relies on.
+// by frontmatter and ships its own `swarm` (DEVIN.md A1), lets the SessionStart
+// hook inject sheet lines that name concrete model IDs, since agents cannot read
+// the sheet (A5), and appends agy-overlay.md to that copy's agy-tools.md.
+// Reruns converge. Exits non-zero when upstream's text no longer has an anchor
+// this relies on.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +25,11 @@ const edits = [
     "skills/swarm/SKILL.md",
     [/^name: swarm$/m, "name: pstack-swarm"],
     [/Use for \/swarm,/, "Use for /pstack-swarm,"],
+  ],
+  [
+    "hooks/agy-context.awk",
+    // The ID charset keeps sheet text that is not a model ID out of the injected JSON.
+    [/id == "flash" \|\| id == "pro"$/m, 'id == "flash" || id == "pro" || id ~ /^[a-z0-9][a-z0-9._-]*$/'],
   ],
 ];
 

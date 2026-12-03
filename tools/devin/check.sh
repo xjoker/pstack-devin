@@ -153,7 +153,8 @@ if (missing.length) { console.log(`devin-tools.md does not map ${missing.join(",
 # second run changes nothing (DEVIN.md, Antigravity layer).
 c_agy_overlay() {
   a="$tmp/agy"
-  for f in skills/swarm/SKILL.md skills/poteto-mode/references/agy-tools.md; do
+  for f in skills/swarm/SKILL.md skills/poteto-mode/references/agy-tools.md skills/setup-pstack/scripts/sheet.awk \
+    hooks/json.awk hooks/agy-context.awk hooks/session-start-agy.md hooks/session-start-agy-sheet.md; do
     mkdir -p "$a/$(dirname "$f")" && cp "$P/$f" "$a/$f" || return 1
   done
   node tools/devin/agy-overlay.mjs "$a" || return 1
@@ -163,6 +164,12 @@ c_agy_overlay() {
   grep -qx 'name: pstack-swarm' "$a/skills/swarm/SKILL.md" || { echo "swarm skill not renamed to pstack-swarm"; return 1; }
   [ "$(grep -c '^## Fork additions' "$a/skills/poteto-mode/references/agy-tools.md")" = 1 ] ||
     { echo "agy-tools.md does not carry the fork additions exactly once"; return 1; }
+  out=$(printf '%s\n' 'arena runners: claude-opus-5-5-high, pro' 'swarm workers: x"y' |
+    PSTACK_HOOKS="$a/hooks" LC_ALL=C awk -v found=1 -f "$a/hooks/json.awk" \
+      -f "$a/skills/setup-pstack/scripts/sheet.awk" -f "$a/hooks/agy-context.awk") || return 1
+  printf '%s' "$out" | grep -qF 'arena runners: claude-opus-5-5-high, pro' ||
+    { echo "the agy hook drops a sheet line naming a model ID"; return 1; }
+  ! printf '%s' "$out" | grep -qF 'swarm workers' || { echo "the agy hook injects a sheet line that is not a model ID"; return 1; }
 }
 
 # Devin edits live in files upstream does not have (DEVIN.md, The Devin layer).

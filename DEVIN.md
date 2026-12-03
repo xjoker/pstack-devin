@@ -45,12 +45,13 @@ Devin also reads the plugin-root `hooks.json`, which is Antigravity's, and logs 
 
 ## The Antigravity layer
 
-The fork changes Antigravity's copy of pstack at install time only, so no upstream file in this repository changes. `install-local.sh` runs `tools/devin/agy-overlay.mjs` on the copy upstream's installer staged (`${XDG_DATA_HOME:-~/.local/share}/open-pstack/pstack-agy`) and installs that copy again. The script does two things:
+The fork changes Antigravity's copy of pstack at install time only, so no upstream file in this repository changes. `install-local.sh` runs `tools/devin/agy-overlay.mjs` on the copy upstream's installer staged (`${XDG_DATA_HOME:-~/.local/share}/open-pstack/pstack-agy`) and installs that copy again. The script does three things:
 
 - It sets `name: pstack-swarm` in `skills/swarm/SKILL.md` and points its description at `/pstack-swarm`. The folder keeps its name, so every relative link still resolves (A1, A2).
 - It appends `tools/devin/agy-overlay.md` to `skills/poteto-mode/references/agy-tools.md`, which every pstack skill tells Antigravity to read. The overlay maps pstack's swarm to `pstack-swarm`, dispatches fan-out through the native swarm with the sheet's model IDs when the `swarm` tool is present (A3), and dispatches headless `agy --model <id>` workers otherwise (A4).
+- It widens `agy_model` in `hooks/agy-context.awk`, so the `SessionStart` hook also injects sheet lines that name lowercase model IDs, not only `invoke_subagent` tiers. The agent takes models from that injected block, because it cannot read the sheet (A5).
 
-`check.sh` (`agy-overlay`) runs the script on a copy of upstream's two files and fails when an anchor moved or a second run changes the result, so `sync-upstream` catches upstream drift before an install does.
+`check.sh` (`agy-overlay`) runs the script on a copy of upstream's files and fails when an anchor moved, a second run changes the result, or the patched hook drops a model-ID line or injects a line that is not one, so `sync-upstream` catches upstream drift before an install does.
 
 | ID | Antigravity behavior (`agy`, checked 2026-12-01) | What the layer does about it |
 |----|------------------------------------------------|------------------------------|
@@ -58,6 +59,7 @@ The fork changes Antigravity's copy of pstack at install time only, so no upstre
 | A2 | Antigravity's built-in `swarm` (`builtin/skills/native_swarm`) and pstack's `swarm` both appear as `swarm` in the app's slash menu. A typed `/swarm` loads the built-in one; `agy -p` expands plugin skills only as `/<plugin>:<name>`. The built-in sets `disable-model-invocation`, so the model's catalog lists only pstack's. | pstack's becomes `pstack-swarm`; a typed `/swarm` stays native. |
 | A3 | Inside `/swarm`, `swarm{action:"models"}` lists concrete IDs (Claude, Gemini 4 Carbon, Hydrogen, Neon) and `swarm{action:"add", model}` pins one, also from `agy -p`. The built-in skill pins a model only when the user asked for it. `invoke_subagent` takes only `inherit`, `flash_lite`, `flash`, `pro`. | The overlay treats the user's sheet as that request. |
 | A4 | `agy --model <id> --output-format json -p=<prompt>` runs a full agent on that model; `--model` must come before `-p`. A print-mode run wrote a file and ran a command under the user's permission settings. | The overlay's headless channel. |
+| A5 | Antigravity blocks agent tools from `~/.gemini/config/pstack-models.md`; the plugin's `SessionStart` hook reads it and injects role lines whose entries are tiers or `inherit-parent`/`auto` (upstream v0.9.173, #619; not reproduced here). | The overlay widens the hook to model IDs and points the agent at the injected block. |
 
 ## SOP
 
