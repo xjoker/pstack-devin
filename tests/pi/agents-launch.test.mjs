@@ -182,6 +182,25 @@ describe("agent tool", () => {
     expect(resumed.entries).toEqual([]);
   });
 
+  test.skipIf(!chmodDeniesReads)("a failed hc launch releases its new worktree and records the error", async () => {
+    const { w, pi, ctx } = setup({ sheet: "pi agent host: hc\n" });
+    const git = gitRepo(w.cwd);
+    const sessionDir = join(w.agentDir, "pstack", ctx.sessionManager.getSessionId(), "agents");
+    mkdirSync(sessionDir, { recursive: true });
+    chmodSync(sessionDir, 0o500);
+    try {
+      const launch = () => pi.call("agent", { description: "isolated", prompt: "work", isolation: "worktree" }, ctx);
+      await withEnv({ HC_TERMINAL_ID: "fixture" }, () => expect(launch()).rejects.toMatchObject({ code: "EACCES" }));
+      expect(git("worktree", "list").split("\n")).toHaveLength(1);
+      expect(git("branch", "--list", "worktree-agent-*")).toBe("");
+      expect(pi.entries.map((entry) => entry.data)).toEqual([
+        expect.objectContaining({ status: "failed", worktreeKept: false, finalText: expect.stringContaining(".env") }),
+      ]);
+    } finally {
+      chmodSync(sessionDir, 0o700);
+    }
+  });
+
   test("a system prompt file that cannot be written fails a fresh launch, recorded as failed, before a worktree or its branch is made", async () => {
     const { w, pi, ctx } = setup();
     const git = gitRepo(w.cwd);
@@ -552,6 +571,26 @@ describe("pi agent host: orca", () => {
     });
     expect(created(w)).toHaveLength(1);
     expect(tabs(w)[0].cwd).toBe(workspaceOf(w, id));
+  }, 15_000);
+
+  test("a worktree agent whose worktree create made the workspace but lost its reply resumes in that workspace, with no second create", async () => {
+    const { w, pi, ctx } = setup({ sheet, settings: tabPi });
+    gitRepo(w.cwd);
+    script(w, { lost: ["worktree create"] });
+    const failed = await withEnv(inOrca(w), () => pi.call("agent", { description: "own tree", prompt: "x", isolation: "worktree" }, ctx));
+    expect(failed.details.status).toBe("failed");
+    const { id } = pi.entries[0].data.agent;
+    const path = workspaceOf(w, id);
+    expect(existsSync(path)).toBe(true);
+    expect(pi.entries.at(-1).data.agent.hostWorktree).toEqual({});
+    script(w, {});
+    await withEnv(inOrca(w), async () => {
+      await pi.call("send_message", { to: id, message: "again" }, ctx);
+      await waitFor(() => pi.entries.at(-1).data.status === "completed");
+    });
+    expect(callsOf(w, "worktree create")).toHaveLength(1);
+    expect(tabs(w).map((tab) => tab.cwd)).toEqual([path]);
+    expect(pi.entries.at(-1).data.agent).toMatchObject({ cwd: path, hostWorktree: { id: `repo-1::${path}`, path, branch: `agent-${id}` } });
   }, 15_000);
 
   test("a worktree agent in a directory that is no git repository fails with git's error, and Orca is not asked for a workspace", async () => {
