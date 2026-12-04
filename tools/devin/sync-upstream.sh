@@ -40,13 +40,11 @@ fi
 if git merge-base --is-ancestor "$new" HEAD; then
   echo "main already contains upstream $(git rev-parse --short "$new")."
 elif ! git merge -q --no-ff --no-commit "$new"; then
-  echo "Merge conflicts:"
-  git diff --name-only --diff-filter=U
+  node tools/devin/forks.mjs review "$prev" "$new" HEAD
   cat <<'EOF'
-In plugins/pstack/hooks/hooks.json keep this fork's version, and port any hook
-contract change from upstream's hooks/session-start.sh into
-hooks/devin-session-start.sh. In any other file take upstream's version and
-move the Devin edit into a Devin file. Then run git commit --no-edit and rerun.
+Settle each CONFLICT above with one of its commands. For hooks/hooks.json also
+port any hook contract change from upstream's hooks/session-start.sh into
+hooks/devin-session-start.sh. Then run git commit --no-edit and rerun.
 EOF
   exit 1
 fi
@@ -64,7 +62,17 @@ elif ! git diff --cached --quiet; then
   git commit -q -m "Devin: stamp plugin version $ver"
 fi
 
-sh tools/devin/check.sh || die "check.sh failed; fix the Devin layer in a new commit, then rerun"
+# Each fork upstream touched in this range, with its why and the commands for
+# keeping it, taking upstream's, or merging both. "Yours" is main as it stood
+# before the merge of $new.
+mine=HEAD
+last=$(git rev-list --first-parent --merges -n1 HEAD)
+[ -n "$last" ] && [ "$(git rev-parse "$last^2")" = "$new" ] && mine="$last^1"
+echo
+node tools/devin/forks.mjs review "$prev" "$new" "$mine"
+echo
+
+sh tools/devin/check.sh || die "check.sh failed; fix the fork or tools/devin/forks.json in a new commit, then rerun"
 
 echo
 echo "upstream v$(version "$prev") -> v$ver, $(git rev-list --count "$prev..$new") commits"

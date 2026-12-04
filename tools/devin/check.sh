@@ -191,20 +191,12 @@ c_agy_overlay() {
   ! printf '%s' "$out" | grep -qF 'swarm workers:' || { echo "the agy hook injects a sheet line that is not a model ID"; return 1; }
 }
 
-# Devin edits live in files upstream does not have (DEVIN.md, The Devin layer).
+# Every difference from upstream is declared in tools/devin/forks.json, and
+# every entry there still matches one (DEVIN.md, The fork ledger).
 c_containment() {
   git rev-parse -q --verify upstream/main >/dev/null ||
     { echo "no upstream/main: git remote add upstream https://github.com/michael-denyer/pstack-claude.git && git fetch upstream"; return 1; }
-  base=$(git merge-base HEAD upstream/main)
-  stray=$({ git diff --name-status --no-renames "$base"; git ls-files --others --exclude-standard | sed 's/^/A	/'; } |
-    while IFS='	' read -r st f; do
-      case "$st:$f" in
-        (M:$P/hooks/hooks.json | A:DEVIN.md | A:.devin/skills/* | A:tools/devin/* | A:$P/.devin-plugin/* | A:$P/AGENTS.md | \
-          A:$P/hooks/devin-session-start.sh | A:$P/hooks/devin-context.awk | A:$P/skills/poteto-mode/references/devin-tools.md) ;;
-        (*) printf '%s %s; ' "$st" "$f" ;;
-      esac
-    done)
-  [ -z "$stray" ] || { echo "outside the Devin layer: ${stray}move Devin edits into Devin files and restore upstream's"; return 1; }
+  node tools/devin/forks.mjs check "$(git merge-base HEAD upstream/main)"
 }
 
 check manifest c_manifest

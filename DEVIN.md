@@ -35,11 +35,11 @@ Upstream's Claude Code hook never takes effect on Devin (facts F1 and F2 below),
 | `plugins/pstack/AGENTS.md` | Always-on rule pointing at `devin-tools.md`. Survives compaction and reaches subagents (F7). It opens by scoping itself to Devin, since other runtimes may read a plugin-root `AGENTS.md`. |
 | `plugins/pstack/.devin-plugin/plugin.json` | Devin manifest, which wins over `.claude-plugin/plugin.json` (F5). Its version follows upstream. |
 | `plugins/pstack/skills/poteto-mode/references/devin-tools.md` | Maps pstack's Claude Code tools, dispatch parameters, and models to Devin's. Upstream's checks scan it like any skill file: it names no path outside the skills tree and no denylisted token from `tools/substitutions.json`. |
-| `tools/devin/` | `sync-upstream.sh`, `check.sh`, `probe-devin.sh`, and `install-local.sh`, plus `agy-overlay.mjs` and `agy-overlay.md` for the [Antigravity layer](#the-antigravity-layer), and `upstream-test-exceptions.txt` for the [known upstream test failures](#known-upstream-test-failures). |
+| `tools/devin/` | `sync-upstream.sh`, `check.sh`, `probe-devin.sh`, and `install-local.sh`, `forks.json` and `forks.mjs` for the [fork ledger](#the-fork-ledger), plus `agy-overlay.mjs` and `agy-overlay.md` for the [Antigravity layer](#the-antigravity-layer), and `upstream-test-exceptions.txt` for the [known upstream test failures](#known-upstream-test-failures). |
 | `.devin/skills/` | `sync-upstream` and `devin-compat-audit`, the two procedures below, as skills in this repository. |
 | `DEVIN.md` | This file. |
 
-Keep Devin changes in new files, so upstream merges stay conflict-free. `hooks/hooks.json` is the only exception: on a conflict there, take upstream's version and append the Devin entry again. `check.sh` fails when that file, without the Devin entry, differs from upstream's.
+Keep Devin changes in new files, so upstream merges stay conflict-free. `hooks/hooks.json` is the only exception: on a conflict there, take upstream's version and append the Devin entry again. `check.sh` fails when that file, without the Devin entry, differs from upstream's. Every file in the table is declared in the [fork ledger](#the-fork-ledger).
 
 Devin also reads the plugin-root `hooks.json`, which is Antigravity's, and logs `Unrecognized hook content` for it at session start. The warning is harmless.
 
@@ -51,6 +51,27 @@ Upstream's runtime registry (`tools/runtimes.mjs`) does not list Devin, and `tes
 |------|--------------------------|
 | sheet reader enrolment > every shipped file that names pstack-models.md is a declared reader | `hooks/devin-session-start.sh` reads `~/.config/devin/pstack-models.md` for the `session hook: off` toggle, and no registry row declares it. |
 | a declared Windows hook form the hook source lacks > fails a form the row's hooks file was never given | The case counts one fault per `SessionStart` entry in `hooks/hooks.json`, which carries the Devin entry as a second one (F1, F3). A `commandWindows` field on that entry would instead fail Claude Code's declared `unknown` Windows form. |
+
+## The fork ledger
+
+`tools/devin/forks.json` declares every path where this fork differs from upstream, the way upstream's `tools/forks.json` declares each file it forks from Cursor's pstack. Each entry, keyed by repo-relative path, has:
+
+- `kind`: `layer` for the Devin and Antigravity layers, `policy` for a customization of your own.
+- `change`: `add`, `modify`, or `delete`. A key ending in `/` covers files the fork adds under that directory.
+- `why`: one sentence, read back to you whenever upstream touches the path.
+
+`check.sh` (`containment`) runs `forks.mjs check` against upstream's merge base. It fails on a difference the ledger does not declare, on a `change` the tree contradicts (an `add` that upstream now has too shows as `modify`), and on an entry that matches upstream again, which means upstream absorbed the change or you dropped it: delete the entry.
+
+`sync-upstream.sh` runs `forks.mjs review` on every merge, and on a conflict before it stops. For each entry upstream changed in the release range it prints the state (`CONFLICT`, `MERGED` cleanly, or `COLLISION` for a path both sides added), the `why`, upstream's diff command, and one command per decision: keep yours, take upstream's (then delete the entry), or merge both by hand. Entries upstream left alone are counted and kept without a prompt. A conflict in a path with no entry is an edit that leaked into an upstream file.
+
+### Where a customization goes
+
+Put each one in the first place that can hold it. Only the last two touch upstream's files, and only those need ledger entries:
+
+1. A workflow change: a playbook under `~/.agents/playbooks/` (every repository) or a repository's `.agents/playbooks/`, which `extends` a bundled playbook and edits steps with `**After**`, `**Before**`, `**Replace**`, or `**In**` plus quoted step text (poteto-mode, Project playbooks). Upstream's `check-playbooks.mjs` reports a quote a later release rewrote.
+2. Working style, or role models: a personal `-mode` skill from `/automate-me`, or the `pstack-models.md` sheet from `/setup-pstack`.
+3. A new skill or agent: the separate `xjoker/skills` plugin, unless it must ship inside pstack, in which case add it here under its own path with a `policy` `add` entry.
+4. A change to upstream's text: edit the file, keep the edit small and in one place, and add a `policy` `modify` entry in the same commit.
 
 ## The Antigravity layer
 

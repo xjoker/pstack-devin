@@ -1,0 +1,47 @@
+{
+  "DEVIN.md": {
+    "kind": "layer",
+    "change": "add",
+    "why": "Documents the Devin and Antigravity layers, the facts ledger, and the SOP."
+  },
+  ".devin/skills/": {
+    "kind": "layer",
+    "change": "add",
+    "why": "The sync-upstream and devin-compat-audit procedures, as skills in this repository."
+  },
+  "tools/devin/": {
+    "kind": "layer",
+    "change": "add",
+    "why": "The fork's scripts, checks, Antigravity overlay, and this ledger."
+  },
+  "plugins/pstack/.devin-plugin/": {
+    "kind": "layer",
+    "change": "add",
+    "why": "Devin's plugin manifest, which wins over .claude-plugin/plugin.json (DEVIN.md F5)."
+  },
+  "plugins/pstack/AGENTS.md": {
+    "kind": "layer",
+    "change": "add",
+    "why": "Always-on Devin rule pointing at devin-tools.md; survives compaction and reaches subagents (F7)."
+  },
+  "plugins/pstack/hooks/devin-session-start.sh": {
+    "kind": "layer",
+    "change": "add",
+    "why": "Devin SessionStart adapter; prints nothing unless DEVIN_PLUGIN_ROOT is set (F4)."
+  },
+  "plugins/pstack/hooks/devin-context.awk": {
+    "kind": "layer",
+    "change": "add",
+    "why": "Builds the adapter's JSON additionalContext from upstream's session-start-context.md."
+  },
+  "plugins/pstack/skills/poteto-mode/references/devin-tools.md": {
+    "kind": "layer",
+    "change": "add",
+    "why": "Maps pstack's Claude Code tools, dispatch parameters, and models to Devin's."
+  },
+  "plugins/pstack/hooks/hooks.json": {
+    "kind": "layer",
+    "change": "modify",
+    "why": "Devin reads hooks only from this file (F3), so it carries upstream's entries plus one last Devin SessionStart entry. Always merge both: take upstream's file and append the Devin entry again."
+  }
+}
