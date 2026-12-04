@@ -1,6 +1,7 @@
 #!/bin/sh
-# Merges upstream pstack-claude main into this fork's main, stamps the Devin
-# manifest's version, and runs check.sh. Never pushes.
+# Merges upstream pstack-claude main, or the release tag given as the only
+# argument (sync-upstream.sh v0.9.175), into this fork's main, stamps the
+# Devin manifest's version, and runs check.sh. Never pushes.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 P=plugins/pstack
@@ -17,8 +18,15 @@ installed=$(env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$D" --versio
   die "Devin $installed is installed, but DEVIN.md is audited against ${audited:-nothing}. Run the devin-compat-audit skill first." 3
 
 git remote get-url upstream >/dev/null 2>&1 || git remote add upstream https://github.com/michael-denyer/pstack-claude.git
+# upstream/main is always fetched: check.sh's containment gate measures the
+# Devin layer from its merge base.
 git fetch -q --no-tags upstream main
-new=$(git rev-parse upstream/main)
+if [ -n "${1:-}" ]; then
+  git fetch -q --no-tags upstream "refs/tags/$1" || die "upstream has no tag $1"
+  new=$(git rev-parse 'FETCH_HEAD^{commit}')
+else
+  new=$(git rev-parse upstream/main)
+fi
 version() { git show "$1:$P/.claude-plugin/plugin.json" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version'; }
 
 # The review range starts where the previous upstream merge left off, also
@@ -31,7 +39,7 @@ fi
 
 if git merge-base --is-ancestor "$new" HEAD; then
   echo "main already contains upstream $(git rev-parse --short "$new")."
-elif ! git merge -q --no-ff --no-commit upstream/main; then
+elif ! git merge -q --no-ff --no-commit "$new"; then
   echo "Merge conflicts:"
   git diff --name-only --diff-filter=U
   cat <<'EOF'
