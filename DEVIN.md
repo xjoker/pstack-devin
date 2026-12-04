@@ -79,7 +79,7 @@ The fork changes Antigravity's copy of pstack at install time only, so no upstre
 
 - It sets `name: pstack-swarm` in `skills/swarm/SKILL.md` and points its description at `/pstack-swarm`. The folder keeps its name, so every relative link still resolves (A1, A2).
 - It appends `tools/devin/agy-overlay.md` to `skills/poteto-mode/references/agy-tools.md`, which every pstack skill tells Antigravity to read. The overlay maps pstack's swarm to `pstack-swarm`, dispatches fan-out through the native swarm with the sheet's model IDs when the `swarm` tool is present (A3), and dispatches headless `agy --model <id>` workers otherwise (A4).
-- It widens `agy_model` in `hooks/agy-context.awk`, so the `SessionStart` hook also injects sheet lines that name lowercase model IDs, not only `invoke_subagent` tiers. The agent takes models from that injected block, because it cannot read the sheet (A5).
+- It widens `agy_model` in `hooks/agy-context.awk`, so the `SessionStart` hook also injects sheet lines that name lowercase model IDs, not only `invoke_subagent` tiers, and adds model IDs to the accepted entries that `hooks/session-start-agy-ignored.md` lists when the hook names a role whose line it ignored. The agent takes models from that injected block, because it cannot read the sheet (A5).
 
 `check.sh` (`agy-overlay`) runs the script on a copy of upstream's files and fails when an anchor moved, a second run changes the result, or the patched hook drops a model-ID line or injects a line that is not one, so `sync-upstream` catches upstream drift before an install does.
 

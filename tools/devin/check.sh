@@ -173,7 +173,8 @@ if (missing.length) { console.log(`devin-tools.md does not map ${missing.join(",
 c_agy_overlay() {
   a="$tmp/agy"
   for f in skills/swarm/SKILL.md skills/poteto-mode/references/agy-tools.md skills/setup-pstack/scripts/sheet.awk \
-    hooks/json.awk hooks/agy-context.awk hooks/session-start-agy.md hooks/session-start-agy-sheet.md; do
+    hooks/json.awk hooks/agy-context.awk hooks/session-start-agy.md hooks/session-start-agy-sheet.md \
+    hooks/session-start-agy-ignored.md; do
     mkdir -p "$a/$(dirname "$f")" && cp "$P/$f" "$a/$f" || return 1
   done
   node tools/devin/agy-overlay.mjs "$a" || return 1
@@ -189,6 +190,8 @@ c_agy_overlay() {
   printf '%s' "$out" | grep -qF 'arena runners: claude-opus-5-5-high, pro' ||
     { echo "the agy hook drops a sheet line naming a model ID"; return 1; }
   ! printf '%s' "$out" | grep -qF 'swarm workers:' || { echo "the agy hook injects a sheet line that is not a model ID"; return 1; }
+  printf '%s' "$out" | grep -qF 'or a lowercase model ID' ||
+    { echo "the agy hook's note on ignored roles does not say model IDs are accepted"; return 1; }
 }
 
 # Every difference from upstream is declared in tools/devin/forks.json, and
