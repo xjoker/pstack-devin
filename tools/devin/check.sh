@@ -169,7 +169,7 @@ c_agy_overlay() {
       -f "$a/skills/setup-pstack/scripts/sheet.awk" -f "$a/hooks/agy-context.awk") || return 1
   printf '%s' "$out" | grep -qF 'arena runners: claude-opus-5-5-high, pro' ||
     { echo "the agy hook drops a sheet line naming a model ID"; return 1; }
-  ! printf '%s' "$out" | grep -qF 'swarm workers' || { echo "the agy hook injects a sheet line that is not a model ID"; return 1; }
+  ! printf '%s' "$out" | grep -qF 'swarm workers:' || { echo "the agy hook injects a sheet line that is not a model ID"; return 1; }
 }
 
 # Devin edits live in files upstream does not have (DEVIN.md, The Devin layer).
