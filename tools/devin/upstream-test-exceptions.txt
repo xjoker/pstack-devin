@@ -1,0 +1,2 @@
+a declared Windows hook form the hook source lacks > fails a form the row's hooks file was never given
+sheet reader enrolment > every shipped file that names pstack-models.md is a declared reader

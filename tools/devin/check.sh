@@ -1,6 +1,7 @@
 #!/bin/sh
-# Checks the Devin layer against DEVIN.md. --e2e also asks a fresh Devin
-# session, through the installed plugin, what reached its context.
+# Checks the Devin layer against DEVIN.md. --full also runs upstream's whole
+# test suite; --e2e also asks a fresh Devin session, through the installed
+# plugin, what reached its context.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
 command -v node >/dev/null || { echo "check.sh: node is required" >&2; exit 1; }
@@ -87,6 +88,24 @@ c_upstream() {
   bun test tests/session-hook.test.mjs tests/generate.test.mjs tests/generate-checkout.test.mjs tests/claude-config-dir.test.mjs \
     tests/agent-skills.test.mjs tests/sync.test.mjs >"$tmp/test.txt" 2>&1 || { grep -E '^\(fail\)' "$tmp/test.txt" | head -20; return 1; }
 }
+
+# Runs bun test with the given arguments and passes when its failures are
+# exactly upstream-test-exceptions.txt (DEVIN.md, Known upstream test
+# failures): a new failure fails, and so does a listed test that now passes.
+known_failures() {
+  bun test "$@" >"$tmp/bun.txt" 2>&1
+  grep -q '^Ran [0-9]* tests' "$tmp/bun.txt" || { tail -20 "$tmp/bun.txt"; return 1; }
+  sed -n 's/^(fail) \(.*\) \[[0-9.]*m\{0,1\}s\]$/\1/p' "$tmp/bun.txt" | sort -u >"$tmp/got.txt"
+  sort -u tools/devin/upstream-test-exceptions.txt >"$tmp/want.txt"
+  cmp -s "$tmp/got.txt" "$tmp/want.txt" && return 0
+  comm -23 "$tmp/got.txt" "$tmp/want.txt" | sed 's/^/new failure: /'
+  comm -13 "$tmp/got.txt" "$tmp/want.txt" | sed 's/^/passes now, drop it from upstream-test-exceptions.txt: /'
+  return 1
+}
+
+# Upstream's runtime registry checks hooks/hooks.json and every file that
+# names the model sheet, both of which the Devin layer touches.
+c_obligations() { known_failures tests/runtime-obligations.test.mjs; }
 
 c_toggles() {
   s="$tmp/home/.config/devin/pstack-models.md"
@@ -200,6 +219,10 @@ check tool-inventory c_inventory
 check agy-overlay c_agy_overlay
 check containment c_containment
 check upstream-checks c_upstream
+check obligations c_obligations
+
+# --full runs upstream's whole suite (about six minutes) under the same rule.
+[ "${1:-}" != --full ] || check full-suite known_failures
 
 if [ "${1:-}" = --e2e ]; then
   D=$(command -v devin || echo /Applications/Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin)

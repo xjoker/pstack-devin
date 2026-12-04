@@ -1,6 +1,6 @@
 # pstack for Devin
 
-This fork of [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) adds Devin to the runtimes pstack supports. It tracks upstream `main` and adds a thin Devin layer; everything else is upstream's, unchanged. Every runtime upstream supports installs this fork the way it installs upstream, because the fork passes upstream's own generator check and tests (`check.sh`, `upstream-checks`).
+This fork of [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) adds Devin to the runtimes pstack supports. It follows upstream releases and adds a thin Devin layer; everything else is upstream's, unchanged. Every runtime upstream supports installs this fork the way it installs upstream, because the fork passes upstream's own generator check and tests (`check.sh`, `upstream-checks`), apart from the two [known upstream test failures](#known-upstream-test-failures) that `check.sh` pins.
 
 ## Install and update
 
@@ -35,13 +35,22 @@ Upstream's Claude Code hook never takes effect on Devin (facts F1 and F2 below),
 | `plugins/pstack/AGENTS.md` | Always-on rule pointing at `devin-tools.md`. Survives compaction and reaches subagents (F7). It opens by scoping itself to Devin, since other runtimes may read a plugin-root `AGENTS.md`. |
 | `plugins/pstack/.devin-plugin/plugin.json` | Devin manifest, which wins over `.claude-plugin/plugin.json` (F5). Its version follows upstream. |
 | `plugins/pstack/skills/poteto-mode/references/devin-tools.md` | Maps pstack's Claude Code tools, dispatch parameters, and models to Devin's. Upstream's checks scan it like any skill file: it names no path outside the skills tree and no denylisted token from `tools/substitutions.json`. |
-| `tools/devin/` | `sync-upstream.sh`, `check.sh`, `probe-devin.sh`, and `install-local.sh`, plus `agy-overlay.mjs` and `agy-overlay.md` for the [Antigravity layer](#the-antigravity-layer). |
+| `tools/devin/` | `sync-upstream.sh`, `check.sh`, `probe-devin.sh`, and `install-local.sh`, plus `agy-overlay.mjs` and `agy-overlay.md` for the [Antigravity layer](#the-antigravity-layer), and `upstream-test-exceptions.txt` for the [known upstream test failures](#known-upstream-test-failures). |
 | `.devin/skills/` | `sync-upstream` and `devin-compat-audit`, the two procedures below, as skills in this repository. |
 | `DEVIN.md` | This file. |
 
 Keep Devin changes in new files, so upstream merges stay conflict-free. `hooks/hooks.json` is the only exception: on a conflict there, take upstream's version and append the Devin entry again. `check.sh` fails when that file, without the Devin entry, differs from upstream's.
 
 Devin also reads the plugin-root `hooks.json`, which is Antigravity's, and logs `Unrecognized hook content` for it at session start. The warning is harmless.
+
+### Known upstream test failures
+
+Upstream's runtime registry (`tools/runtimes.mjs`) does not list Devin, and `tests/runtime-obligations.test.mjs` checks the tree against it. Two of its tests fail on the Devin layer by design. Neither marks a broken runtime, and making either pass would mean editing an upstream file or dropping a documented feature. `tools/devin/upstream-test-exceptions.txt` names them, and `check.sh` (`obligations`, and `--full` for the whole suite) passes only when the failures are exactly that list: a new failure fails, and so does a listed test that passes again.
+
+| Test | Why it fails on the fork |
+|------|--------------------------|
+| sheet reader enrolment > every shipped file that names pstack-models.md is a declared reader | `hooks/devin-session-start.sh` reads `~/.config/devin/pstack-models.md` for the `session hook: off` toggle, and no registry row declares it. |
+| a declared Windows hook form the hook source lacks > fails a form the row's hooks file was never given | The case counts one fault per `SessionStart` entry in `hooks/hooks.json`, which carries the Devin entry as a second one (F1, F3). A `commandWindows` field on that entry would instead fail Claude Code's declared `unknown` Windows form. |
 
 ## The Antigravity layer
 
