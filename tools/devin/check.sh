@@ -4,7 +4,7 @@
 # plugin, what reached its context.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
-command -v node >/dev/null || { echo "check.sh: node is required" >&2; exit 1; }
+command -v bun >/dev/null || { echo "check.sh: bun is required (CONTRIBUTING.md)" >&2; exit 1; }
 P=plugins/pstack
 R="$PWD/$P"
 tmp=$(mktemp -d)
@@ -25,11 +25,11 @@ hook() {
 }
 
 c_manifest() {
-  node -e '
+  bun -e '
 const fs = require("fs"), [d, c] = process.argv.slice(1).map(f => JSON.parse(fs.readFileSync(f, "utf8")));
 const die = m => { console.log(m); process.exit(1); };
 if (d.name !== "pstack") die(`.devin-plugin name is ${d.name}, want pstack`);
-if (d.version !== c.version) die(`.devin-plugin version ${d.version} differs from upstream ${c.version}; sync-upstream.sh stamps it`);
+if (d.version !== c.version) die(`.devin-plugin version ${d.version} differs from upstream ${c.version}; update.mjs sync stamps it`);
 ' "$P/.devin-plugin/plugin.json" "$P/.claude-plugin/plugin.json"
 }
 
@@ -38,7 +38,7 @@ if (d.version !== c.version) die(`.devin-plugin version ${d.version} differs fro
 c_hooks() {
   git show "$(git merge-base HEAD upstream/main):$P/hooks/hooks.json" >"$tmp/upstream-hooks.json" 2>/dev/null ||
     { echo "cannot read upstream's hooks/hooks.json; fetch upstream"; return 1; }
-  node -e '
+  bun -e '
 const fs = require("fs"), [mine, up] = process.argv.slice(1).map(f => JSON.parse(fs.readFileSync(f, "utf8")));
 const want = "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/devin-session-start.sh\"";
 const isDevin = g => g.matcher === "" && g.hooks.length === 1 && g.hooks[0].type === "command" && g.hooks[0].command === want;
@@ -60,7 +60,7 @@ c_inputs() {
 c_output() {
   mkdir -p "$tmp/home/.config/devin"
   hook "$R" DEVIN_PLUGIN_ROOT="$R" >"$tmp/full.json" || { echo "the hook exited non-zero"; return 1; }
-  node -e '
+  bun -e '
 const fs = require("fs"), [out, ctx] = process.argv.slice(1);
 const o = JSON.parse(fs.readFileSync(out, "utf8")).hookSpecificOutput || {};
 if (o.hookEventName !== "SessionStart") { console.log("hookEventName is not SessionStart"); process.exit(1); }
@@ -81,7 +81,7 @@ c_roots() {
 # The fork must pass upstream's own generator check and the tests that cover
 # files the Devin layer touches, so every other runtime still installs it.
 c_upstream() {
-  command -v bun >/dev/null || { echo "bun is required (CONTRIBUTING.md)"; return 1; }
+  command -v node >/dev/null || { echo "node is required: upstream's tests run it"; return 1; }
   [ -d node_modules ] || bun install --frozen-lockfile >/dev/null 2>&1 || { echo "bun install failed"; return 1; }
   [ -d plugins/node_modules ] || bun install --frozen-lockfile --cwd plugins >/dev/null 2>&1 || { echo "bun install in plugins failed"; return 1; }
   bun tools/generate.mjs --check >"$tmp/gen.txt" 2>&1 || { grep FAIL -A3 "$tmp/gen.txt" | head -20; return 1; }
@@ -131,7 +131,7 @@ c_pointer() {
 }
 
 c_links() {
-  node -e '
+  bun -e '
 const fs = require("fs"), path = require("path"), f = process.argv[1];
 const bad = [...fs.readFileSync(f, "utf8").matchAll(/\]\(([^)\s]+)\)/g)].map(m => m[1])
   .filter(l => !/^(https?:|mailto:|#)/.test(l))
@@ -143,7 +143,7 @@ if (bad.length) { console.log(`broken links in devin-tools.md: ${bad.join(" ")}`
 # Claude tool names and Agent parameters the skills use, and every Claude tool
 # another runtime's mapping table names, must each appear in devin-tools.md.
 c_inventory() {
-  node -e '
+  bun -e '
 const fs = require("fs"), path = require("path"), P = process.argv[1];
 const names = "Agent Task Skill AskUserQuestion TaskCreate TaskUpdate TaskList TaskGet TaskOutput TaskStop TodoWrite SendMessage ScheduleWakeup CronCreate CronList CronDelete Monitor EnterWorktree ExitWorktree NotebookEdit ToolSearch EnterPlanMode ExitPlanMode KillShell BashOutput Bash Read Write Edit Glob Grep WebFetch WebSearch PushNotification RemoteTrigger LSP".split(" ");
 const params = ["run_in_background", "subagent_type", "isolation"];
@@ -177,9 +177,9 @@ c_agy_overlay() {
     hooks/session-start-agy-ignored.md; do
     mkdir -p "$a/$(dirname "$f")" && cp "$P/$f" "$a/$f" || return 1
   done
-  node tools/devin/agy-overlay.mjs "$a" || return 1
+  bun tools/devin/agy-overlay.mjs "$a" || return 1
   cp -R "$a" "$tmp/agy-once"
-  node tools/devin/agy-overlay.mjs "$a" || return 1
+  bun tools/devin/agy-overlay.mjs "$a" || return 1
   diff -r "$tmp/agy-once" "$a" >/dev/null || { echo "a second agy-overlay run changed the staged copy"; return 1; }
   grep -qx 'name: pstack-swarm' "$a/skills/swarm/SKILL.md" || { echo "swarm skill not renamed to pstack-swarm"; return 1; }
   [ "$(grep -c '^## Fork additions' "$a/skills/poteto-mode/references/agy-tools.md")" = 1 ] ||
@@ -199,7 +199,7 @@ c_agy_overlay() {
 c_containment() {
   git rev-parse -q --verify upstream/main >/dev/null ||
     { echo "no upstream/main: git remote add upstream https://github.com/michael-denyer/pstack-claude.git && git fetch upstream"; return 1; }
-  node tools/devin/forks.mjs check "$(git merge-base HEAD upstream/main)"
+  bun tools/devin/forks.mjs check "$(git merge-base HEAD upstream/main)"
 }
 
 check manifest c_manifest

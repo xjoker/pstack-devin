@@ -4,20 +4,20 @@ This fork of [michael-denyer/pstack-claude](https://github.com/michael-denyer/ps
 
 ## Install and update
 
-On the machine that maintains this fork, run this after each push of `main`:
+On any machine, macOS, Linux, or Windows, with [bun](https://bun.sh) and git, in a clone of this fork:
 
 ```shell
-tools/devin/install-local.sh
+bun tools/devin/update.mjs install
 ```
 
-It installs pstack from this fork into Claude Code, Codex, OpenCode 2, Antigravity, and Devin, or updates it there, and switches an install that still comes from upstream over to the fork. Pass harness ids (`claude codex opencode agy devin`) to limit it, and `-n` to print the steps without running them. Per runtime it does what upstream's README does, with `xjoker/pstack-devin` in place of `michael-denyer/pstack-claude`:
+It installs pstack from this fork into Claude Code, Codex, OpenCode 2, Antigravity, and Devin, or updates it there, skips any of them not installed on that machine, and switches an install that still comes from upstream over to the fork. Pass harness ids (`claude codex opencode agy devin`) to limit it, and `-n` to print the steps without running them. It retries a harness whose update fails, since each step starts from the state it finds. On the machine that maintains the fork, `bun tools/devin/update.mjs` runs this after the merge and push ([SOP](#sop)); `bun tools/devin/update.mjs -h` lists the modes. Per runtime it does what upstream's README does, with `xjoker/pstack-devin` in place of `michael-denyer/pstack-claude`:
 
 | Runtime | Install | Update |
 |---------|---------|--------|
 | Claude Code | `claude plugin marketplace add xjoker/pstack-devin`, then `claude plugin install pstack@pstack-claude` | `claude plugin marketplace update pstack-claude`, then `claude plugin update pstack@pstack-claude` |
 | Codex | `codex plugin marketplace add xjoker/pstack-devin`, then `codex plugin add pstack@pstack-claude` | `codex plugin marketplace upgrade pstack-claude` |
 | OpenCode 2 | `opencode plugin add 'github:xjoker/pstack-devin#main'` | `opencode plugin update` that spec; on OpenCode 2.2.5, which reports it as not configured, the script drops its package cache and reloads |
-| Antigravity | upstream's installer from this checkout: `node installer/bin/open-pstack.mjs --only agy`, which stages the plugin without `agents/`; then the [Antigravity layer](#the-antigravity-layer) is applied to the staged copy and `agy plugin install` installs it again | the same |
+| Antigravity | upstream's installer from this checkout: `bun installer/bin/open-pstack.mjs --only agy`, which stages the plugin without `agents/`; then the [Antigravity layer](#the-antigravity-layer) is applied to the staged copy and `agy plugin install` installs it again | the same |
 | Devin | `devin plugins install --local ~/Developer/Repos/pstack-devin/plugins/pstack`, which links the checkout, so `main` is live in the next session | nothing; from GitHub instead: `devin plugins install --local xjoker/pstack-devin#plugins/pstack`, then `devin plugins update pstack` |
 
 The marketplace keeps upstream's name, `pstack-claude`, so a machine has either upstream's or this fork's, never both. Other runtimes in upstream's README install the same way with the repository name swapped.
@@ -35,7 +35,7 @@ Upstream's Claude Code hook never takes effect on Devin (facts F1 and F2 below),
 | `plugins/pstack/AGENTS.md` | Always-on rule pointing at `devin-tools.md`. Survives compaction and reaches subagents (F7). It opens by scoping itself to Devin, since other runtimes may read a plugin-root `AGENTS.md`. |
 | `plugins/pstack/.devin-plugin/plugin.json` | Devin manifest, which wins over `.claude-plugin/plugin.json` (F5). Its version follows upstream. |
 | `plugins/pstack/skills/poteto-mode/references/devin-tools.md` | Maps pstack's Claude Code tools, dispatch parameters, and models to Devin's. Upstream's checks scan it like any skill file: it names no path outside the skills tree and no denylisted token from `tools/substitutions.json`. |
-| `tools/devin/` | `update.sh`, `sync-upstream.sh`, `check.sh`, `probe-devin.sh`, and `install-local.sh`, `forks.json` and `forks.mjs` for the [fork ledger](#the-fork-ledger), plus `agy-overlay.mjs` and `agy-overlay.md` for the [Antigravity layer](#the-antigravity-layer), and `upstream-test-exceptions.txt` for the [known upstream test failures](#known-upstream-test-failures). |
+| `tools/devin/` | `update.mjs` (sync, push, install), `check.sh`, `probe-devin.sh`, `forks.json` and `forks.mjs` for the [fork ledger](#the-fork-ledger), plus `agy-overlay.mjs` and `agy-overlay.md` for the [Antigravity layer](#the-antigravity-layer), and `upstream-test-exceptions.txt` for the [known upstream test failures](#known-upstream-test-failures). |
 | `.devin/skills/` | `sync-upstream` and `devin-compat-audit`, the two procedures below, as skills in this repository. |
 | `DEVIN.md` | This file. |
 
@@ -62,7 +62,7 @@ Upstream's runtime registry (`tools/runtimes.mjs`) does not list Devin, and `tes
 
 `check.sh` (`containment`) runs `forks.mjs check` against upstream's merge base. It fails on a difference the ledger does not declare, on a `change` the tree contradicts (an `add` that upstream now has too shows as `modify`), and on an entry that matches upstream again, which means upstream absorbed the change or you dropped it: delete the entry.
 
-`sync-upstream.sh` runs `forks.mjs review` on every merge, and on a conflict before it stops. For each entry upstream changed in the release range it prints the state (`CONFLICT`, `MERGED` cleanly, or `COLLISION` for a path both sides added), the `why`, upstream's diff command, and one command per decision: keep yours, take upstream's (then delete the entry), or merge both by hand. Entries upstream left alone are counted and kept without a prompt. A conflict in a path with no entry is an edit that leaked into an upstream file.
+`update.mjs sync` runs `forks.mjs review` on every merge, and on a conflict before it stops. For each entry upstream changed in the release range it prints the state (`CONFLICT`, `MERGED` cleanly, or `COLLISION` for a path both sides added), the `why`, upstream's diff command, and one command per decision: keep yours, take upstream's (then delete the entry), or merge both by hand. Entries upstream left alone are counted and kept without a prompt. A conflict in a path with no entry is an edit that leaked into an upstream file.
 
 ### Where a customization goes
 
@@ -75,7 +75,7 @@ Put each one in the first place that can hold it. Only the last two touch upstre
 
 ## The Antigravity layer
 
-The fork changes Antigravity's copy of pstack at install time only, so no upstream file in this repository changes. `install-local.sh` runs `tools/devin/agy-overlay.mjs` on the copy upstream's installer staged (`${XDG_DATA_HOME:-~/.local/share}/open-pstack/pstack-agy`) and installs that copy again. The script does three things:
+The fork changes Antigravity's copy of pstack at install time only, so no upstream file in this repository changes. `update.mjs install` runs `tools/devin/agy-overlay.mjs` on the copy upstream's installer staged (`${XDG_DATA_HOME:-~/.local/share}/open-pstack/pstack-agy`) and installs that copy again. The script does three things:
 
 - It sets `name: pstack-swarm` in `skills/swarm/SKILL.md` and points its description at `/pstack-swarm`. The folder keeps its name, so every relative link still resolves (A1, A2).
 - It appends `tools/devin/agy-overlay.md` to `skills/poteto-mode/references/agy-tools.md`, which every pstack skill tells Antigravity to read. The overlay maps pstack's swarm to `pstack-swarm`, dispatches fan-out through the native swarm with the sheet's model IDs when the `swarm` tool is present (A3), and dispatches headless `agy --model <id>` workers otherwise (A4).
@@ -95,10 +95,10 @@ The fork changes Antigravity's copy of pstack at install time only, so no upstre
 
 | When | Run | Result |
 |------|-----|--------|
-| Weekly, or for a specific upstream release | `tools/devin/update.sh [tag]` from a terminal; when it stops on a conflict or a failing check, `/sync-upstream` in a Devin session in this repository (in another agent, ask it to follow `.devin/skills/sync-upstream/SKILL.md`), then rerun it | `main` = upstream's latest release + the Devin layer, passing upstream's checks, pushed after your approval, and every local install updated |
+| Weekly, or for a specific upstream release | `bun tools/devin/update.mjs [tag]` on the machine that maintains the fork (it needs bun, git, node for upstream's tests, and sh, which Git for Windows ships); when it stops on a conflict or a failing check, `/sync-upstream` in a Devin session in this repository (in another agent, ask it to follow `.devin/skills/sync-upstream/SKILL.md`), then rerun it | `main` = upstream's latest release + the Devin layer, passing upstream's checks, pushed after your approval, and every local install updated |
 | `devin --version` differs from the audited version below, or `check.sh --e2e` fails | `/devin-compat-audit` | The facts ledger, `devin-tools.md`, and the adapter match the installed Devin |
 
-`sync-upstream.sh` refuses to merge while the installed Devin differs from the audited version, so an audit always comes first.
+`update.mjs` refuses to merge while the installed Devin differs from the audited version, so an audit always comes first.
 
 Run the `devin` CLI from scripts with a clean environment (F8). The first CLI command after `devin auth login` can add a managed PATH block to `~/.bashrc`.
 
