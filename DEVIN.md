@@ -35,7 +35,7 @@ Upstream's Claude Code hook never takes effect on Devin (facts F1 and F2 below),
 | `plugins/pstack/AGENTS.md` | Always-on rule pointing at `devin-tools.md`. Survives compaction and reaches subagents (F7). It opens by scoping itself to Devin, since other runtimes may read a plugin-root `AGENTS.md`. |
 | `plugins/pstack/.devin-plugin/plugin.json` | Devin manifest, which wins over `.claude-plugin/plugin.json` (F5). Its version follows upstream. |
 | `plugins/pstack/skills/poteto-mode/references/devin-tools.md` | Maps pstack's Claude Code tools, dispatch parameters, and models to Devin's. Upstream's checks scan it like any skill file: it names no path outside the skills tree and no denylisted token from `tools/substitutions.json`. |
-| `tools/devin/` | `sync-upstream.sh`, `check.sh`, `probe-devin.sh`, and `install-local.sh`, `forks.json` and `forks.mjs` for the [fork ledger](#the-fork-ledger), plus `agy-overlay.mjs` and `agy-overlay.md` for the [Antigravity layer](#the-antigravity-layer), and `upstream-test-exceptions.txt` for the [known upstream test failures](#known-upstream-test-failures). |
+| `tools/devin/` | `update.sh`, `sync-upstream.sh`, `check.sh`, `probe-devin.sh`, and `install-local.sh`, `forks.json` and `forks.mjs` for the [fork ledger](#the-fork-ledger), plus `agy-overlay.mjs` and `agy-overlay.md` for the [Antigravity layer](#the-antigravity-layer), and `upstream-test-exceptions.txt` for the [known upstream test failures](#known-upstream-test-failures). |
 | `.devin/skills/` | `sync-upstream` and `devin-compat-audit`, the two procedures below, as skills in this repository. |
 | `DEVIN.md` | This file. |
 
@@ -95,7 +95,7 @@ The fork changes Antigravity's copy of pstack at install time only, so no upstre
 
 | When | Run | Result |
 |------|-----|--------|
-| Weekly, or for a specific upstream release | `/sync-upstream` in a Devin session in this repository; in another agent, ask it to follow `.devin/skills/sync-upstream/SKILL.md` | `main` = upstream `main` + the Devin layer, passing upstream's checks, pushed after your approval, and every local install updated |
+| Weekly, or for a specific upstream release | `tools/devin/update.sh [tag]` from a terminal; when it stops on a conflict or a failing check, `/sync-upstream` in a Devin session in this repository (in another agent, ask it to follow `.devin/skills/sync-upstream/SKILL.md`), then rerun it | `main` = upstream's latest release + the Devin layer, passing upstream's checks, pushed after your approval, and every local install updated |
 | `devin --version` differs from the audited version below, or `check.sh --e2e` fails | `/devin-compat-audit` | The facts ledger, `devin-tools.md`, and the adapter match the installed Devin |
 
 `sync-upstream.sh` refuses to merge while the installed Devin differs from the audited version, so an audit always comes first.
