@@ -2,10 +2,10 @@
 // Record the tools a runtime's CLI sends its model. The probe runs the CLI
 // headless in a throwaway home against a loopback stub model, keeps every
 // request the CLI sends, and prints a snapshot: each tool's parameter paths
-// and enum values, over all of the probe's variants. tools/runtime-schemas.mjs
+// and enum values, both across the probe and per variant when they differ. tools/runtime-schemas.mjs
 // checks the mapping files against these snapshots.
 //
-//   node tools/runtime-schema-probe.mjs <grok|codex|agy> <binary> > tools/runtime-schemas/<grok|codex|agy>.json
+//   node tools/runtime-schema-probe.mjs <grok|codex|agy|freehand|opencode> <binary> > /tmp/<id>.json && mv /tmp/<id>.json tools/runtime-schemas/<id>.json
 //
 // The stub answers each request with "DONE", so no model call is made and no
 // account is needed. It imports only node: built-ins, so it runs as-is inside
@@ -14,7 +14,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 const PROMPT = "Say DONE.";
 
@@ -80,6 +80,49 @@ const PROBES = {
       };
     },
   },
+  freehand: {
+    runtime: "Freehand",
+    variants: { default: {} },
+    setup({ bin, root, port }) {
+      return {
+        argv: [
+          bin, "-p", PROMPT, "--provider", "openai-chat", "--model", "probe",
+          "--api-base", `http://127.0.0.1:${port}/v1`, "--api-key-env", "PSTACK_PROBE_KEY",
+        ],
+        env: { FREEHAND_HOME: join(root, "freehand-home"), PSTACK_PROBE_KEY: "dummy" },
+      };
+    },
+  },
+  opencode: {
+    runtime: "OpenCode 2",
+    variants: { default: {} },
+    checkVersion(version, bin) {
+      if (!version.startsWith("2.")) {
+        throw new Error(`${bin} is OpenCode ${version}; this probe requires OpenCode 2.x`);
+      }
+    },
+    setup({ bin, root, port }) {
+      const configDir = join(root, "xdg", "config", "opencode");
+      mkdirSync(configDir, { recursive: true });
+      writeFileSync(
+        join(configDir, "opencode.json"),
+        `${JSON.stringify({
+          provider: {
+            probe: {
+              npm: "@ai-sdk/openai-compatible",
+              name: "Probe",
+              options: { baseURL: `http://127.0.0.1:${port}/v1`, apiKey: "dummy" },
+              models: { probe: { name: "Probe" } },
+            },
+          },
+        })}\n`,
+      );
+      return {
+        argv: [bin, "run", "--standalone", "--auto", "--model", "probe/probe", "--archived", PROMPT],
+        env: {},
+      };
+    },
+  },
 };
 
 // One stub for every wire format the probes meet, picked by request path.
@@ -134,41 +177,59 @@ async function runVariant(probe, bin, label, variant) {
       res.end(reply);
     });
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const root = mkdtempSync(join(tmpdir(), `runtime-schema-${label}-`));
-  const home = join(root, "home");
-  const work = join(root, "work");
-  for (const dir of [home, work, join(root, "xdg")]) mkdirSync(dir, { recursive: true });
-  const { argv, env } = probe.setup({ bin, root, port: server.address().port, variant });
-  const child = spawn(argv[0], argv.slice(1), {
-    cwd: work,
-    stdio: ["ignore", "pipe", "pipe"],
-    env: {
-      PATH: process.env.PATH,
-      HOME: home,
-      XDG_CONFIG_HOME: join(root, "xdg", "config"),
-      XDG_DATA_HOME: join(root, "xdg", "data"),
-      XDG_CACHE_HOME: join(root, "xdg", "cache"),
-      XDG_STATE_HOME: join(root, "xdg", "state"),
-      NO_COLOR: "1",
-      TERM: "dumb",
-      ...env,
-    },
+  await new Promise((resolveListen, rejectListen) => {
+    server.once("error", rejectListen);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", rejectListen);
+      resolveListen();
+    });
   });
-  let output = "";
-  child.stdout.on("data", (chunk) => (output += chunk));
-  child.stderr.on("data", (chunk) => (output += chunk));
-  const timer = setTimeout(() => child.kill("SIGKILL"), 150_000);
-  const code = await new Promise((resolve) => child.on("close", resolve));
-  clearTimeout(timer);
-  server.close();
-  const found = bodies.flatMap(requestTools);
-  if (code !== 0 || !found.length) {
-    throw new Error(`${label}: exit ${code}, ${bodies.length} requests, ${found.length} tools; kept ${root}\n${output.slice(-2000)}`);
+  const root = mkdtempSync(join(tmpdir(), `runtime-schema-${label}-`));
+  try {
+    const home = join(root, "home");
+    const work = join(root, "work");
+    for (const dir of [home, work, join(root, "xdg")]) mkdirSync(dir, { recursive: true });
+    const { argv, env } = probe.setup({ bin, root, port: server.address().port, variant });
+    const child = spawn(argv[0], argv.slice(1), {
+      cwd: work,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        PATH: process.env.PATH,
+        HOME: home,
+        XDG_CONFIG_HOME: join(root, "xdg", "config"),
+        XDG_DATA_HOME: join(root, "xdg", "data"),
+        XDG_CACHE_HOME: join(root, "xdg", "cache"),
+        XDG_STATE_HOME: join(root, "xdg", "state"),
+        NO_COLOR: "1",
+        TERM: "dumb",
+        ...env,
+      },
+    });
+    let output = "";
+    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stderr.on("data", (chunk) => (output += chunk));
+    const { code, signal } = await new Promise((resolveChild, rejectChild) => {
+      const timer = setTimeout(() => child.kill("SIGKILL"), 150_000);
+      child.once("error", (error) => {
+        clearTimeout(timer);
+        rejectChild(new Error(`${label}: failed to spawn ${argv[0]}: ${error.message}; kept ${root}`));
+      });
+      child.once("close", (exitCode, exitSignal) => {
+        clearTimeout(timer);
+        resolveChild({ code: exitCode, signal: exitSignal });
+      });
+    });
+    const found = bodies.flatMap(requestTools);
+    if (code !== 0 || !found.length) {
+      const status = signal ? `signal ${signal}` : `exit ${code}`;
+      throw new Error(`${label}: ${status}, ${bodies.length} requests, ${found.length} tools; kept ${root}\n${output.slice(-2000)}`);
+    }
+    rmSync(root, { recursive: true, force: true });
+    process.stderr.write(`${label}: exit 0, ${bodies.length} requests, ${new Set(found.map((t) => t.name)).size} tools\n`);
+    return found;
+  } finally {
+    server.close();
   }
-  rmSync(root, { recursive: true, force: true });
-  process.stderr.write(`${label}: exit 0, ${bodies.length} requests, ${new Set(found.map((t) => t.name)).size} tools\n`);
-  return found;
 }
 
 // The tool list of one request, in any of the three wire formats: OpenAI
@@ -248,53 +309,93 @@ function flatten(schema, prefix, out) {
   return out;
 }
 
-export function snapshot(runtime, version, byVariant) {
+export function snapshot(runtime, version, byVariant, id) {
   const labels = Object.keys(byVariant);
-  const tools = {};
+  const tools = new Map();
+  const byMode = new Map();
+  const newSchema = () => ({ params: new Set(), enums: Object.create(null) });
   for (const [label, found] of Object.entries(byVariant)) {
+    const mode = new Map();
+    byMode.set(label, mode);
     for (const { name, schema } of found) {
-      tools[name] ??= { params: new Set(), enums: {}, variants: new Set() };
-      flatten(schema, "", tools[name]);
-      tools[name].variants.add(label);
+      if (!tools.has(name)) tools.set(name, { ...newSchema(), variants: new Set() });
+      if (!mode.has(name)) mode.set(name, newSchema());
+      flatten(schema, "", tools.get(name));
+      flatten(schema, "", mode.get(name));
+      tools.get(name).variants.add(label);
     }
   }
-  const sorted = (object) => Object.fromEntries(Object.entries(object).sort(([a], [b]) => a.localeCompare(b)));
+  const sorted = (entries) => Object.fromEntries([...entries].sort(([a], [b]) => a.localeCompare(b)));
+  const serialize = ({ params, enums }) => ({
+    params: [...params].sort(),
+    ...(Object.keys(enums).length ? { enums: sorted(Object.entries(enums)) } : {}),
+  });
+  const union = new Map([...tools].map(([name, spec]) => [name, serialize(spec)]));
+  const modes = [...byMode.values()];
+  const variantSchemas = [];
+  for (const [label, mode] of byMode) {
+    const entries = [...mode].map(([name, spec]) => [name, serialize(spec)]);
+    const differences = entries.filter(([name, spec]) => JSON.stringify(spec) !== JSON.stringify(union.get(name)));
+    if (differences.length) variantSchemas.push([label, sorted(differences)]);
+  }
   return {
+    ...(id ? { id } : {}),
     runtime,
     version,
     probed: new Date().toISOString().slice(0, 10),
     variants: labels,
-    tools: sorted(
-      Object.fromEntries(
-        Object.entries(tools).map(([name, { params, enums, variants }]) => [
-          name,
-          {
-            params: [...params].sort(),
-            ...(Object.keys(enums).length ? { enums: sorted(enums) } : {}),
-            ...(variants.size < labels.length ? { variants: labels.filter((label) => variants.has(label)) } : {}),
-          },
-        ]),
-      ),
-    ),
+    tools: sorted([...tools].map(([name, { variants }]) => {
+      const spec = union.get(name);
+      // Keep named enum values for prose references, and record where any
+      // mode with the parameter also accepts values outside that list.
+      const unrestrictedParams = Object.keys(spec.enums ?? {}).filter((path) => modes.some((mode) => {
+        const schema = mode.get(name);
+        return schema?.params.has(path) && !Object.hasOwn(schema.enums, path);
+      }));
+      return [name, {
+        ...spec,
+        ...(variants.size < labels.length ? { variants: labels.filter((label) => variants.has(label)) } : {}),
+        ...(unrestrictedParams.length ? { unrestrictedParams } : {}),
+      }];
+    })),
+    variantSchemas: Object.fromEntries(variantSchemas),
   };
 }
 
-async function main([key, bin]) {
+async function main([key, rawBin]) {
   const probe = PROBES[key];
-  if (!probe || !bin) {
+  if (!probe || !rawBin) {
     process.stderr.write(`usage: node tools/runtime-schema-probe.mjs <${Object.keys(PROBES).join("|")}> <binary>\n`);
     process.exit(2);
   }
+  const bin = /[\\/]/.test(rawBin) ? resolve(rawBin) : rawBin;
   // --version runs under a throwaway home too, so no probe step reads or
   // writes the user's own config.
   const versionHome = mkdtempSync(join(tmpdir(), "runtime-schema-version-"));
-  const versionText = spawnSync(bin, ["--version"], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: versionHome } }).stdout ?? "";
-  rmSync(versionHome, { recursive: true, force: true });
+  let versionResult;
+  try {
+    versionResult = spawnSync(bin, ["--version"], {
+      encoding: "utf8",
+      timeout: 15_000,
+      env: { PATH: process.env.PATH, HOME: versionHome },
+    });
+  } finally {
+    rmSync(versionHome, { recursive: true, force: true });
+  }
+  if (versionResult.error) {
+    throw new Error(`${bin} --version failed: ${versionResult.error.message}`);
+  }
+  if (versionResult.status !== 0) {
+    const why = versionResult.signal ? `signal ${versionResult.signal}` : `exit ${versionResult.status}`;
+    throw new Error(`${bin} --version failed (${why}): ${(versionResult.stderr || versionResult.stdout || "").trim()}`);
+  }
+  const versionText = versionResult.stdout ?? "";
   const version = /\d+\.\d+\.\d+[\w.-]*/.exec(versionText)?.[0];
   if (!version) throw new Error(`no version in ${bin} --version: ${JSON.stringify(versionText)}`);
+  probe.checkVersion?.(version, bin);
   const byVariant = {};
   for (const [label, variant] of Object.entries(probe.variants)) byVariant[label] = await runVariant(probe, bin, label, variant);
-  process.stdout.write(`${JSON.stringify(snapshot(probe.runtime, version, byVariant), null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify(snapshot(probe.runtime, version, byVariant, key), null, 2)}\n`);
 }
 
 // Not isMain from plugin.mjs: the container gets this one file.
