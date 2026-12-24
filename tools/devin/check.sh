@@ -85,8 +85,11 @@ c_upstream() {
   [ -d node_modules ] || bun install --frozen-lockfile >/dev/null 2>&1 || { echo "bun install failed"; return 1; }
   [ -d plugins/node_modules ] || bun install --frozen-lockfile --cwd plugins >/dev/null 2>&1 || { echo "bun install in plugins failed"; return 1; }
   bun tools/generate.mjs --check >"$tmp/gen.txt" 2>&1 || { grep FAIL -A3 "$tmp/gen.txt" | head -20; return 1; }
-  bun test tests/session-hook.test.mjs tests/generate.test.mjs tests/generate-checkout.test.mjs tests/claude-config-dir.test.mjs \
-    tests/agent-skills.test.mjs tests/sync.test.mjs >"$tmp/test.txt" 2>&1 || { grep -E '^\(fail\)' "$tmp/test.txt" | head -20; return 1; }
+  # bun test skips a name that matches no file, so a test upstream renames or splits must fail here.
+  set -- tests/session-hook.test.mjs tests/generate.test.mjs tests/generate-checkout.test.mjs tests/claude-config-dir.test.mjs \
+    tests/agent-skills.test.mjs tests/sync-cli.test.mjs tests/sync-component.test.mjs tests/sync-merge.test.mjs tests/sync-rules.test.mjs
+  for f in "$@"; do [ -f "$f" ] || { echo "upstream $f is gone; list its replacement in check.sh"; return 1; }; done
+  bun test "$@" >"$tmp/test.txt" 2>&1 || { grep -E '^\(fail\)' "$tmp/test.txt" | head -20; return 1; }
 }
 
 # Runs bun test with the given arguments and passes when its failures are

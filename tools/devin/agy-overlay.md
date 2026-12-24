@@ -35,7 +35,3 @@ agy --model <id> --output-format json --print-timeout 1800s -p='<brief>'
 - Never read or reuse `agy`'s stored credentials, and never expose `agy` to another tool as a model endpoint.
 
 When `setup-pstack` writes the Antigravity sheet, offer the IDs `agy models` lists alongside the tiers, in lowercase as listed; the hook drops a line with any other entry. A tier dispatches through `invoke_subagent`, and an ID dispatches through the native swarm or a headless `agy`.
-
-### Quota
-
-As of 2026-12-01 Antigravity no longer bills custom and plugin agents at 4x, so the 4x reason in Subagent policy is out of date. This install still omits `agents/`, so keep using `self` and `research`.
