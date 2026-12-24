@@ -229,7 +229,7 @@ if [ "${1:-}" = --e2e ]; then
       pstack:thermo-nuclear-review-subagent pstack:thermo-nuclear-code-quality-review-subagent; do
       printf '%s\n' "$info" | grep -qF "$want" || { echo "plugins info pstack lacks $want"; return 1; }
     done
-    printf '%s\n' "$info" | grep -m1 'source:' >&2
+    printf '%s\n' "$info" | grep -m1 '^ *Source ' >&2
   }
 
   e_session() {

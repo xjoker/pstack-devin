@@ -347,7 +347,7 @@ function agy(bin, ctx) {
 
 function devin(D, ctx) {
   const e = { env: devinEnv(D) };
-  const src = /^\s*source:\s*(.*)$/m.exec(spawn([D, "plugins", "info", "pstack"], { ...e, quiet: true }).out)?.[1].trim() ?? "";
+  const src = /^\s*Source\s+(.*)$/m.exec(spawn([D, "plugins", "info", "pstack"], { ...e, quiet: true }).out)?.[1].trim() ?? "";
   const plugin = resolve(P);
   if (src === plugin) console.log("  linked to this checkout; main is already live");
   else if (!src) step(ctx, [D, "plugins", "install", "--local", "-y", plugin], e);

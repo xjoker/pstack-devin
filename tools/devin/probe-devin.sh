@@ -96,8 +96,8 @@ root=$(sed -n 's/^DEVIN_PLUGIN_ROOT=//p' "$out/env.txt" 2>/dev/null)
   [ "$(sed -n 's/^cmdexpand=//p' "$out/env.txt")" = "$root" ]
 verdict F4 $? "env: $(tr '\n' ' ' <"$out/env.txt" 2>/dev/null)"
 
-has '^Plugin: pstack-probe' "$out/info.txt"
-verdict F5 $? "installed as: $(sed -n 's/^Plugin: //p' "$out/info.txt")"
+has '^pstack-probe$' "$out/info.txt"
+verdict F5 $? "installed as: $(sed -n 1p "$out/info.txt")"
 
 has "SKILL: PROBE_SKILL_$n" "$r" && has 'pstack-probe:probe-agent' "$out/info.txt" && has 'SUB: PROBE_' "$r"
 verdict F6 $? "$(grep -oE '(SKILL|SUB): [^ ]+' "$r" | grep -oE '(SKILL|SUB): ([A-Z]+_[A-Z0-9]+_[0-9a-f]{8}|ERROR)' | tr '\n' ' ' | head -c 300)"

@@ -104,7 +104,7 @@ Run the `devin` CLI from scripts with a clean environment (F8). The first CLI co
 
 ## Devin facts this layer depends on
 
-Audited Devin CLI: 3000.16.16 (2026-12-15)
+Audited Devin CLI: 3000.17.27 (2026-12-24)
 
 `tools/devin/probe-devin.sh` rechecks every fact with an ID starting with F, against a throwaway plugin, and exits non-zero when one no longer holds. Facts starting with D come from Devin's documentation (`devin-cli` skill, or the docs folder inside the Devin app) and are re-read during an audit.
 
@@ -112,7 +112,7 @@ Audited Devin CLI: 3000.16.16 (2026-12-15)
 |----|----------------|------------------------------|
 | F1 | A `SessionStart` hook's `matcher` is not matched against the session `source`. Upstream's `startup\|resume\|clear\|compact` never fires; `""` fires, with `source` on stdin. | `hooks.json` uses `""`. |
 | F2 | `SessionStart` plain stdout does not reach the agent; JSON `hookSpecificOutput.additionalContext` does. | The adapter prints JSON. |
-| F3 | A plugin's `hooks/hooks.json` loads; a `hooks` field in `.devin-plugin/plugin.json` is ignored. | `hooks/hooks.json` is replaced. |
+| F3 | A plugin's `hooks/hooks.json` loads; a `hooks` field in `.devin-plugin/plugin.json` is ignored. Devin's plugin docs describe that field, with an `exclusive` form that skips `hooks/hooks.json`, but 3000.17.27 ignores its string, array, and `exclusive` forms. When the probe's F3 fails, move the Devin entry to a file of its own behind the `exclusive` form and restore upstream's `hooks/hooks.json`. | `hooks/hooks.json` is replaced. |
 | F4 | Plugin hooks receive `DEVIN_PLUGIN_ROOT`, `PLUGIN_ROOT`, and `CLAUDE_PLUGIN_ROOT`, also expanded in the command string. | The command uses `${DEVIN_PLUGIN_ROOT}`. |
 | F5 | `.devin-plugin/plugin.json` takes precedence over `.claude-plugin/plugin.json`. | The Devin manifest names the plugin. |
 | F6 | Plugin agents register as `<plugin>:<agent>` profiles; the `skill` tool accepts `<plugin>:<skill>`, and skill lists also show the bare name. | `devin-tools.md` maps `subagent_type` to those profiles and requires `pstack:` skill names. |
